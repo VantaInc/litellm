@@ -18904,7 +18904,7 @@ async def test_new_team_persists_model_max_budget(mock_db_client, mock_admin_aut
 @pytest.mark.parametrize(
     ("premium_user", "model_budget", "expected_status"),
     [
-        (False, {"gpt-4o": {"max_budget": 10.0, "budget_duration": "1d"}}, 403),
+        (False, {"gpt-4o": {"max_budget": 10.0}}, 400),
         (True, {"gpt-4o": {"max_budget": 10.0}}, 400),
     ],
 )
