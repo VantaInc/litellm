@@ -645,7 +645,6 @@ class LiteLLMRoutes(enum.Enum):
         *MODEL_LIST_ROUTES,
         "/sso/get/ui_settings",
         "/get/user_banner",
-        "/get/latest_release_info",
         "/get/reference_exchange_rates",
     ]
 

@@ -1080,9 +1080,6 @@ from litellm.proxy.spend_tracking.spend_management_endpoints import (
 )
 from litellm.proxy.spend_tracking.spend_tracking_utils import get_logging_payload
 from litellm.proxy.types_utils.utils import get_instance_fn
-from litellm.proxy.ui_crud_endpoints.latest_release_endpoints import (
-    router as latest_release_endpoints_router,
-)
 from litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints import (
     router as ui_crud_endpoints_router,
 )
@@ -23146,7 +23143,6 @@ include_router(app, rust_control_plane_router, RouteCategory.DATAPLANE_LOCAL)
 include_router(app, ui_crud_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, moyai_router, RouteCategory.AUTH)
 include_router(app, user_banner_endpoints_router, RouteCategory.MANAGEMENT)
-include_router(app, latest_release_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, wrapped_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, reference_rates_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, team_callback_router, RouteCategory.MANAGEMENT)

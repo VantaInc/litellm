@@ -1,6 +1,10 @@
 import { renderWithProviders, screen, within } from "../../../../tests/test-utils";
-import { AUTO_ROUTER_DOCS_URL, NotificationsBell, NotificationsBellView } from "./NotificationsBell";
-import type { LatestReleaseInfo } from "@/app/(dashboard)/hooks/latestRelease/useLatestReleaseInfo";
+import {
+  AUTO_ROUTER_DOCS_URL,
+  type LatestReleaseInfo,
+  NotificationsBell,
+  NotificationsBellView,
+} from "./NotificationsBell";
 import React from "react";
 import type { SavedAlert } from "@/components/Alerts/alertPresentation";
 import userEvent from "@testing-library/user-event";
@@ -24,12 +28,8 @@ vi.mock("@/components/Alerts/useAlerts", () => ({
 vi.mock("@/app/(dashboard)/hooks/healthReadiness/useHealthReadinessDetails", () => ({
   useHealthReadinessDetails: vi.fn(),
 }));
-vi.mock("@/app/(dashboard)/hooks/latestRelease/useLatestReleaseInfo", () => ({
-  useLatestReleaseInfo: vi.fn(),
-}));
 
 import { useHealthReadinessDetails } from "@/app/(dashboard)/hooks/healthReadiness/useHealthReadinessDetails";
-import { useLatestReleaseInfo } from "@/app/(dashboard)/hooks/latestRelease/useLatestReleaseInfo";
 
 const RELEASE: LatestReleaseInfo = {
   version: "1.103.0",
@@ -193,15 +193,14 @@ describe("NotificationsBell", () => {
     localStorage.clear();
   });
 
-  it("builds the new version notice from the proxy version and the latest release", async () => {
+  it("does not show an upstream release notice", async () => {
     vi.mocked(useHealthReadinessDetails).mockReturnValue({
       data: { status: "healthy", litellm_version: "1.102.0" },
     } as ReturnType<typeof useHealthReadinessDetails>);
-    vi.mocked(useLatestReleaseInfo).mockReturnValue({ data: RELEASE } as ReturnType<typeof useLatestReleaseInfo>);
     const user = userEvent.setup();
     renderWithProviders(<NotificationsBell accessToken="token" />);
-    await user.click(bell(2));
-    expect(announcement("LiteLLM v1.103.0 is available")).toHaveTextContent("Your current version is v1.102.0");
+    await user.click(bell(1));
+    expect(screen.queryByRole("article", { name: /is available/i })).not.toBeInTheDocument();
   });
 });
 

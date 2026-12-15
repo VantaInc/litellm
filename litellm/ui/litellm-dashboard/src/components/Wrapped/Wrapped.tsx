@@ -6,7 +6,6 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/app/(dashboard)/hooks/currentUser/useCurrentUser";
 import { useHealthReadinessDetails } from "@/app/(dashboard)/hooks/healthReadiness/useHealthReadinessDetails";
-import { useLatestReleaseInfo } from "@/app/(dashboard)/hooks/latestRelease/useLatestReleaseInfo";
 import { markAnnouncementRead, useAnnouncementRead } from "@/app/(dashboard)/hooks/useAnnouncementRead";
 import { getProxyBaseUrl } from "@/components/networking";
 import { Badge } from "@/components/ui/badge";
@@ -115,7 +114,6 @@ function useWrappedAdmin(accessToken: string | null) {
   const admin = !userError && user && user.user_role === "proxy_admin" ? user : null;
   const adminToken = admin ? accessToken : null;
   const { data: health } = useHealthReadinessDetails(adminToken);
-  const { data: release } = useLatestReleaseInfo(adminToken);
   const version = health?.litellm_version;
   if (!admin?.user_id || !version || health?.db !== "connected") return null;
   const scope = JSON.stringify([getProxyBaseUrl(), admin.user_id, version]);
@@ -123,7 +121,7 @@ function useWrappedAdmin(accessToken: string | null) {
     scope,
     storageKey: `litellm:wrapped:${scope}`,
     version,
-    releaseUrl: release?.version === version ? release.release_url : undefined,
+    releaseUrl: undefined,
   };
 }
 

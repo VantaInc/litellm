@@ -38,7 +38,9 @@ class BudgetManager:
     ):
         self.client_type = client_type
         self.project_name = project_name
-        self.api_base = api_base or "https://api.litellm.ai"
+        if client_type == "hosted" and not api_base:
+            raise ValueError("api_base is required when client_type='hosted'")
+        self.api_base = api_base or ""
         self.headers = headers or {"Content-Type": "application/json"}
         ## load the data or init the initial dictionaries
         self.load_data()

@@ -276,7 +276,6 @@
 {"path": "/get/config/callbacks", "methods": ["GET"], "category": "management"},
 {"path": "/get/default_team_settings", "methods": ["GET"], "category": "management"},
 {"path": "/get/internal_user_settings", "methods": ["GET"], "category": "management"},
-{"path": "/get/latest_release_info", "methods": ["GET"], "category": "management"},
 {"path": "/get/mcp_semantic_filter_settings", "methods": ["GET"], "category": "management"},
 {"path": "/get/mcp_tool_search_settings", "methods": ["GET"], "category": "management"},
 {"path": "/get/reference_exchange_rates", "methods": ["GET"], "category": "management"},

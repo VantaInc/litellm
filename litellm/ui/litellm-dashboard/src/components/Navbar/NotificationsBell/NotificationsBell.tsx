@@ -1,10 +1,14 @@
 "use client";
 
 import { useHealthReadinessDetails } from "@/app/(dashboard)/hooks/healthReadiness/useHealthReadinessDetails";
-import {
-  type LatestReleaseInfo,
-  useLatestReleaseInfo,
-} from "@/app/(dashboard)/hooks/latestRelease/useLatestReleaseInfo";
+
+export interface LatestReleaseInfo {
+  version: string;
+  new_features: number;
+  bug_fixes: number;
+  other_updates: number;
+  release_url: string;
+}
 import {
   markAnnouncementRead,
   useAnnouncementRead,
@@ -305,7 +309,6 @@ export const NotificationsBell: React.FC<{ accessToken: string | null; deploymen
   deploymentHealthLink,
 }) => {
   const { data: healthData } = useHealthReadinessDetails(accessToken);
-  const { data: latestRelease } = useLatestReleaseInfo(accessToken);
   const { data: currentUser, isError: userError } = useCurrentUser(accessToken);
   const authenticated = Boolean(accessToken && currentUser?.user_id && !userError);
   const allowed = authenticated && isProxyAdminTierRole(currentUser?.user_role ?? "");
@@ -315,7 +318,7 @@ export const NotificationsBell: React.FC<{ accessToken: string | null; deploymen
   return (
     <NotificationsBellView
       currentVersion={healthData?.litellm_version}
-      latestRelease={latestRelease}
+      latestRelease={null}
       deprecationAlerts={deprecations.isError ? undefined : deprecations.data}
       performanceAlerts={allowed && !performance.isError ? performance.data?.pages[0]?.data : undefined}
       performanceError={allowed && performance.isError}

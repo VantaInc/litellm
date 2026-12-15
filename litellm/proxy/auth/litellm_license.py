@@ -7,14 +7,10 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Final
 
-import httpx
-from pydantic import TypeAdapter
 from typing_extensions import TypedDict
 
 from litellm._logging import verbose_proxy_logger
-from litellm.constants import NON_LLM_CONNECTION_TIMEOUT
 from litellm.litellm_core_utils.core_helpers import as_str_mapping
-from litellm.llms.custom_httpx.http_handler import HTTPHandler
 
 if TYPE_CHECKING:
     from litellm.proxy._types import EnterpriseLicenseData
@@ -23,7 +19,6 @@ if TYPE_CHECKING:
 AUTO_ROUTER_LICENSE_FEATURE: Final = "auto_router"
 LICENSE_ALL_FEATURES: Final = "*"
 AUTO_ROUTER_LICENSE_REMEDY: Final = "A LiteLLM license with the 'auto_router' feature lifts the limit."
-_LICENSE_VERDICT: Final = TypeAdapter(object)
 
 
 class _LicenseFields(TypedDict, total=False, extra_items=object):
@@ -46,15 +41,12 @@ def _expiration_text(expiration_date: object) -> str:
 class LicenseCheck:
     """
     - Check if license in env
-    - Returns if license is valid
+    - Returns if license is valid via local signature verification
     """
-
-    base_url = "https://license.litellm.ai"
 
     def __init__(self) -> None:
         self.license_str = os.getenv("LITELLM_LICENSE", None)
         verbose_proxy_logger.debug("License configured: %s", self.license_str is not None)
-        self.http_handler = HTTPHandler(timeout=NON_LLM_CONNECTION_TIMEOUT)
         self._premium_check_logged = False
         self.public_key = None
         self.read_public_key()
@@ -77,51 +69,8 @@ class LicenseCheck:
         except Exception as e:
             verbose_proxy_logger.error("Error reading public key: %s", e)
 
-    def _verify(self, license_str: str) -> bool:
-        verbose_proxy_logger.debug(
-            "litellm.proxy.auth.litellm_license.py::_verify - Checking license against %s/verify_license",
-            self.base_url,
-        )
-        url: Final = f"{self.base_url}/verify_license/{license_str}"
-
-        response: httpx.Response | None = None
-        try:  # don't impact user, if call fails
-            num_retries: Final = 3
-            for i in range(num_retries):
-                try:
-                    response = self.http_handler.get(url=url)
-                    if response is None:
-                        raise Exception("No response from license server")
-                    response.raise_for_status()
-                except httpx.HTTPStatusError:
-                    if i == num_retries - 1:
-                        raise
-
-            if response is None:
-                raise Exception("No response from license server")
-
-            premium: Final = _LICENSE_VERDICT.validate_python(response.json()["verify"])
-
-            assert isinstance(premium, bool)
-
-            verbose_proxy_logger.debug(
-                "litellm.proxy.auth.litellm_license.py::_verify - License is premium=%s", premium
-            )
-            return premium
-        except Exception as e:
-            verbose_proxy_logger.error(
-                "litellm.proxy.auth.litellm_license.py::_verify - Unable to verify license via api. "
-                "error_type=%s status_code=%s",
-                type(e).__name__,
-                e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None,
-            )
-            return False
-
     def is_premium(self) -> bool:
-        """
-        1. verify_license_without_api_request: checks if license was generate using private / public key pair
-        2. _verify: checks if license is valid calling litellm API. This is the old way we were generating/validating license
-        """
+        """Verify license offline using the bundled public key."""
         try:
             if not self._premium_check_logged:
                 verbose_proxy_logger.debug(
@@ -141,12 +90,7 @@ class LicenseCheck:
 
             if self.license_str is None:
                 return False
-            elif (
-                self.verify_license_without_api_request(public_key=self.public_key, license_key=self.license_str)
-                is True
-            ) or self._verify(license_str=self.license_str) is True:
-                return True
-            return False
+            return self.verify_license_without_api_request(public_key=self.public_key, license_key=self.license_str) is True
         except Exception:
             return False
 
