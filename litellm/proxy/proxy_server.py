@@ -353,6 +353,12 @@ from collections import defaultdict
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import lru_cache, partial
 
+from fastapi.exception_handlers import http_exception_handler
+from starlette.background import BackgroundTask
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Receive, Scope, Send
+from starlette.websockets import WebSocketState
+
 import litellm
 import litellm._redis
 from litellm import Router
@@ -408,10 +414,13 @@ from litellm.exceptions import MissingResponsesMessageRoleError, RejectedRequest
 from litellm.integrations.custom_guardrail import CustomGuardrail, ModifyResponseException
 from litellm.integrations.custom_logger import CustomLogger
 from litellm.integrations.generic_api.generic_api_callback import GenericAPILogger
+from litellm.integrations.lens.config import LensController
+from litellm.integrations.lens.proxy import tracing_endpoints
 from litellm.integrations.lens.proxy.adapter import router as lens_router
 from litellm.integrations.lens.proxy.collection_endpoints import router as lens_collection_router
 from litellm.integrations.lens.proxy.pages import router as lens_pages_router
 from litellm.integrations.lens.proxy.privacy_endpoints import router as lens_privacy_router
+from litellm.integrations.lens.proxy.tracing_runtime import manage_tracing
 from litellm.integrations.otel.runtime import background_job_span, traced_background_job
 from litellm.integrations.SlackAlerting.slack_alerting import SlackAlerting
 from litellm.litellm_core_utils.agentic_loop_settings import (
@@ -442,6 +451,7 @@ from litellm.litellm_core_utils.core_helpers import (
 )
 from litellm.litellm_core_utils.credential_accessor import CredentialAccessor
 from litellm.litellm_core_utils.litellm_logging import Logging as LiteLLMLoggingObj
+from litellm.litellm_core_utils.on_end_byte_stream import OnEndAsyncByteStream
 from litellm.litellm_core_utils.realtime_errors import (
     close_after_upstream_handshake_refusal,
     realtime_error_event,
@@ -950,63 +960,28 @@ from litellm.proxy.mcp_server.byok_credential_cache import byok_credential_cache
 from litellm.proxy.mcp_server.catalog import public_catalog_operation
 from litellm.proxy.mcp_server.stdio_gate import MCP_STDIO_ENABLED_ENV_VAR, is_mcp_stdio_flag_key
 from litellm.proxy.memory.memory_endpoints import router as memory_router
+from litellm.proxy.middleware.admission_control_middleware import (
+    AdmissionControlMiddleware,
+    admission_control_state,
+    get_admission_control_settings,
+)
 from litellm.proxy.middleware.billable_request_metrics_middleware import (
     BillableRequestMetricsMiddleware,
 )
 from litellm.proxy.middleware.budget_reservation_release_middleware import (
     BudgetReservationReleaseMiddleware,
 )
-from litellm.proxy.middleware.litellm_response_headers_middleware import LiteLLMResponseHeadersMiddleware
-from litellm.proxy.middleware.redis_request_batch_middleware import RedisRequestBatchMiddleware
-from litellm.proxy.plugin_routes import (
-    register_plugins_from_config,
-)
-from litellm.proxy.plugin_routes import (
-    router as plugin_router,
-)
-from litellm.proxy.realtime_endpoints.live_delegation import authorize_live_delegation, live_client_frame
-from litellm.proxy.realtime_endpoints.sideband import SESSION_NOT_ADMITTED_CODE
-from litellm.proxy.route_metadata import RouteCategory, include_router, route_category
-from litellm.proxy.spend_tracking.spend_event_producer import (
-    CollectorSettings,
-    SpendEventProducer,
-    build_spend_event_producer,
-)
-from litellm.redis.stores.auth_cache import AuthObject
-from litellm.redis.stores.cache_invalidation import CacheInvalidation, PythonCaches, connect_invalidation
-from litellm.redis.stores.connection import connect
-from litellm.redis.stores.spend_counters import (
-    SPEND_COUNTERS_TARGET,
-    SpendCounterStore,
-    is_rejected,
-    is_unavailable,
-)
-from litellm.router import router_arguments
-from litellm.router_config import build_router_config
-from fastapi.exception_handlers import http_exception_handler
-from starlette.background import BackgroundTask
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.types import Receive, Scope, Send
-from starlette.websockets import WebSocketState
-
-from litellm.integrations.lens.config import LensController
-from litellm.integrations.lens.proxy import tracing_endpoints
-from litellm.integrations.lens.proxy.tracing_runtime import manage_tracing
-from litellm.litellm_core_utils.on_end_byte_stream import OnEndAsyncByteStream
-from litellm.proxy.middleware.admission_control_middleware import (
-    AdmissionControlMiddleware,
-    admission_control_state,
-    get_admission_control_settings,
-)
 from litellm.proxy.middleware.gzip_middleware import GZipBufferedResponseMiddleware
 from litellm.proxy.middleware.in_flight_requests_middleware import (
     InFlightRequestsMiddleware,
 )
+from litellm.proxy.middleware.litellm_response_headers_middleware import LiteLLMResponseHeadersMiddleware
 from litellm.proxy.middleware.per_request_root_path_middleware import (
     PerRequestRootPathMiddleware,
     get_server_root_paths,
 )
 from litellm.proxy.middleware.prometheus_auth_middleware import PrometheusAuthMiddleware
+from litellm.proxy.middleware.redis_request_batch_middleware import RedisRequestBatchMiddleware
 from litellm.proxy.middleware.relative_slash_redirect_middleware import RelativeSlashRedirectMiddleware
 from litellm.proxy.middleware.request_body_decompression_middleware import RequestBodyDecompressionMiddleware
 from litellm.proxy.middleware.request_size_limit_middleware import (
@@ -1036,13 +1011,22 @@ from litellm.proxy.pass_through_endpoints.pass_through_endpoints import (
 from litellm.proxy.pass_through_endpoints.pass_through_endpoints import (
     router as pass_through_router,
 )
+from litellm.proxy.plugin_routes import (
+    register_plugins_from_config,
+)
+from litellm.proxy.plugin_routes import (
+    router as plugin_router,
+)
 from litellm.proxy.prometheus_cleanup import mark_dead_workers, mark_worker_exit, remove_created_directories
 from litellm.proxy.public_endpoints import router as public_endpoints_router
 from litellm.proxy.public_endpoints.public_v1 import router as public_v1_router
 from litellm.proxy.rag_endpoints.endpoints import router as rag_router
+from litellm.proxy.realtime_endpoints.live_delegation import authorize_live_delegation, live_client_frame
+from litellm.proxy.realtime_endpoints.sideband import SESSION_NOT_ADMITTED_CODE
 from litellm.proxy.rerank_endpoints.endpoints import router as rerank_router
 from litellm.proxy.response_api_endpoints.endpoints import router as response_router
 from litellm.proxy.route_llm_request import per_request_router_settings, route_request
+from litellm.proxy.route_metadata import RouteCategory, include_router, route_category
 from litellm.proxy.route_priority import hot_routes_first
 from litellm.proxy.search_endpoints.endpoints import router as search_router
 from litellm.proxy.shutdown.graceful_shutdown_manager import GracefulShutdownManager
@@ -1073,6 +1057,11 @@ from litellm.proxy.spend_tracking.spend_counter_batch import (
     read_batched_spend_counter,
     record_spend_counter_value,
     spend_counter_batch_scope,
+)
+from litellm.proxy.spend_tracking.spend_event_producer import (
+    CollectorSettings,
+    SpendEventProducer,
+    build_spend_event_producer,
 )
 from litellm.proxy.spend_tracking.spend_logs_ledger_setting import capture_spend_logs_ledger_setting
 from litellm.proxy.spend_tracking.spend_management_endpoints import (
@@ -1124,6 +1113,15 @@ from litellm.proxy.utils import (  # noqa: F401, RUF100  # legacy module exports
     update_spend,
 )
 from litellm.proxy.video_endpoints.endpoints import router as video_router
+from litellm.redis.stores.auth_cache import AuthObject
+from litellm.redis.stores.cache_invalidation import CacheInvalidation, PythonCaches, connect_invalidation
+from litellm.redis.stores.connection import connect
+from litellm.redis.stores.spend_counters import (
+    SPEND_COUNTERS_TARGET,
+    SpendCounterStore,
+    is_rejected,
+    is_unavailable,
+)
 from litellm.repositories.base_repository import SupportsModelDump
 from litellm.repositories.credentials_repository import CredentialsRepository
 from litellm.repositories.prisma_protocols import TableActions
@@ -1133,8 +1131,10 @@ from litellm.router import (
     Deployment,
     LiteLLM_Params,
     ModelGroupInfo,
+    router_arguments,
 )
 from litellm.router_api import ChangeSet, RoutingContext, deployment_id, router_init_args
+from litellm.router_config import build_router_config
 from litellm.router_strategy.tag_based_routing import (
     get_deployments_for_tag,
     get_tag_metadata_variable_name_from_kwargs,

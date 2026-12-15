@@ -92,7 +92,10 @@ class LicenseCheck:
 
             if self.license_str is None:
                 return False
-            return self.verify_license_without_api_request(public_key=self.public_key, license_key=self.license_str) is True
+            return (
+                self.verify_license_without_api_request(public_key=self.public_key, license_key=self.license_str)
+                is True
+            )
         except Exception:
             return False
 
