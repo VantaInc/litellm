@@ -5057,6 +5057,7 @@ LiteLLM_ManagementEndpoint_MetadataFields: Final = [
     "enable_prompt_caching",
     "end_user_budget_id",
     "require_trace_id",
+    "secret_manager_settings",
 ]
 
 LiteLLM_ManagementEndpoint_MetadataFields_Premium: Final = [
@@ -5067,7 +5068,6 @@ LiteLLM_ManagementEndpoint_MetadataFields_Premium: Final = [
     "team_member_key_duration",
     "prompts",
     "logging",
-    "secret_manager_settings",
     "allowed_passthrough_routes",
     "denied_passthrough_routes",
 ]

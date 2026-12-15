@@ -713,3 +713,86 @@ def test_missing_botocore_keeps_dependency_identity():
         with pytest.raises(ModuleNotFoundError, match="pip install boto3") as caught:
             AWSSecretsManagerV2()._prepare_request(action="GetSecretValue", secret_name="test-secret")
     assert caught.value.name == "botocore"
+
+
+def test_proxy_config_resolves_model_api_key_from_aws_secrets_manager_without_license(
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+) -> None:
+    """Proxy config resolves os.environ/<KEY> model api_key from AWS Secrets Manager without a license."""
+    from litellm.proxy import proxy_server
+    from litellm.proxy.proxy_server import ProxyConfig
+
+    monkeypatch.setattr(proxy_server, "premium_user", False, raising=False)
+    monkeypatch.delenv("LITELLM_LICENSE", raising=False)
+    monkeypatch.delenv("OPENAI_MODEL_API_KEY", raising=False)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", _STATIC_CREDENTIALS["aws_access_key_id"])
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", _STATIC_CREDENTIALS["aws_secret_access_key"])
+    monkeypatch.setenv("AWS_REGION_NAME", "us-east-1")
+    monkeypatch.setattr(litellm, "secret_manager_client", None)
+    monkeypatch.setattr(litellm, "_key_management_system", None)
+    monkeypatch.setattr(litellm, "_key_management_settings", KeyManagementSettings())
+    monkeypatch.setattr(litellm, "in_memory_llm_clients_cache", None)
+
+    expected_key: Final = "resolved-" + "from-aws-secrets-manager"
+    route: Final = respx_mock.post("https://secretsmanager.us-east-1.amazonaws.com/").respond(
+        json={"SecretString": expected_key}
+    )
+
+    raw_config: Final[dict[str, object]] = {
+        "general_settings": {
+            "key_management_system": "aws_secret_manager",
+            "key_management_settings": {
+                "access_mode": "read_only",
+                "aws_region_name": "us-east-1",
+            },
+        },
+        "model_list": [
+            {
+                "model_name": "gpt-5",
+                "litellm_params": {
+                    "model": "openai/gpt-5",
+                    "api_key": "os.environ/OPENAI_MODEL_API_KEY",
+                },
+            }
+        ],
+    }
+
+    proxy_config: Final = ProxyConfig()
+    proxy_config._initialize_secret_manager_from_raw_config(config=raw_config, config_file_path=None)
+    resolved_config: Final = proxy_config._check_for_os_environ_vars(config=raw_config)
+
+    assert route.call_count == 1
+    assert litellm._key_management_system == KeyManagementSystem.AWS_SECRET_MANAGER
+    assert resolved_config["model_list"][0]["litellm_params"]["api_key"] == expected_key
+
+
+def test_mit_secret_manager_backends_initialize_without_enterprise_license(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Google Secret Manager, HashiCorp Vault, and CyberArk initialize when premium_user is False."""
+    from litellm.proxy import proxy_server
+    from litellm.secret_managers.cyberark_secret_manager import CyberArkSecretManager
+    from litellm.secret_managers.google_secret_manager import GoogleSecretManager
+    from litellm.secret_managers.hashicorp_secret_manager import HashicorpSecretManager
+
+    monkeypatch.setattr(proxy_server, "premium_user", False, raising=False)
+    monkeypatch.setattr(litellm, "secret_manager_client", None)
+    monkeypatch.setattr(litellm, "_key_management_system", None)
+
+    monkeypatch.setenv("GOOGLE_SECRET_MANAGER_PROJECT_ID", "test-gcp-project")
+    google_sm: Final = GoogleSecretManager()
+    assert litellm.secret_manager_client is google_sm
+    assert litellm._key_management_system == KeyManagementSystem.GOOGLE_SECRET_MANAGER
+
+    monkeypatch.setenv("HCP_VAULT_ADDR", "http://127.0.0.1:8200")
+    monkeypatch.setenv("HCP_VAULT_TOKEN", "vault-test-" + "token")
+    hashicorp_sm: Final = HashicorpSecretManager()
+    assert litellm.secret_manager_client is hashicorp_sm
+    assert litellm._key_management_system == KeyManagementSystem.HASHICORP_VAULT
+
+    monkeypatch.setenv("CYBERARK_API_BASE", "http://127.0.0.1:8080")
+    monkeypatch.setenv("CYBERARK_API_KEY", "cyberark-test-" + "key")
+    cyberark_sm: Final = CyberArkSecretManager()
+    assert litellm.secret_manager_client is cyberark_sm
+    assert litellm._key_management_system == KeyManagementSystem.CYBERARK
