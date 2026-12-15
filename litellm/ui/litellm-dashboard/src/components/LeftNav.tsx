@@ -93,7 +93,6 @@ import {
   isUserTeamAdminForAnyTeam,
   rolesAllowedToViewWriteScopedPages,
   rolesWithWriteAccess,
-  proxyAdminTierRoles,
 } from "../utils/roles";
 import { useGrantedApps } from "@/app/(dashboard)/apps/_components/useGrantedApps";
 import { useLensService } from "@/components/lens/useLensService";

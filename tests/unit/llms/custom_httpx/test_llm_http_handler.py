@@ -8105,7 +8105,7 @@ async def test_first_foundry_request_with_betas_fetches_the_beta_table_off_the_e
     from litellm import anthropic_beta_headers_manager, anthropic_beta_headers_url
     from litellm.llms.azure_ai.anthropic.messages_transformation import AzureAnthropicMessagesConfig
 
-    monkeypatch.delenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", "false")
     monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
     monkeypatch.setattr(anthropic_beta_headers_manager, "_BETA_HEADERS_CONFIG", None)
     bundled_table: Final = anthropic_beta_headers_manager.GetAnthropicBetaHeadersConfig.load_local_beta_headers_config()

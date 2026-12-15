@@ -2375,7 +2375,7 @@ async def test_vertex_claude_count_with_an_edit_fetches_the_remote_beta_config_o
             self.seen = (*self.seen, threading.get_ident())
             return httpx.Response(200, json={})
 
-    monkeypatch.delenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", "false")
     monkeypatch.setattr(anthropic_beta_headers_manager, "_BETA_HEADERS_CONFIG", None)
     fetch_threads: Final = FetchThreads()
     application_default_credentials: Final = MagicMock(token="fake-token", valid=True, expiry=None)
