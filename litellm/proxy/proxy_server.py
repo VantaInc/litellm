@@ -5279,9 +5279,10 @@ def resolve_complexity_router_plugins(
     """
     Resolves `complexity_router_config["plugins"]` dotted-path strings to live
     instances in place, via `resolve_routing_plugins`, and
-    `complexity_router_config["classifier_plugin"]` via `resolve_classifier_plugin`.
+    classifier plugin paths via `resolve_classifier_plugin`.
     """
-    plugin_paths: Final = complexity_router_config.get("plugins")
+    config_view: Final = as_str_mapping(_UNTYPED_VALUE.validate_python(complexity_router_config)) or _EMPTY_MAPPING
+    plugin_paths: Final = config_view.get("plugins")
     if isinstance(plugin_paths, list):
         complexity_router_config["plugins"] = resolve_routing_plugins(
             plugin_paths=plugin_paths,
@@ -5289,7 +5290,20 @@ def resolve_complexity_router_plugins(
             source_label=f"complexity_router_config.plugins on model {model_name!r}",
         )
 
-    classifier_plugin_path: Final = complexity_router_config.get("classifier_plugin")
+    classifier_plugin_path: Final = config_view.get("classifier_plugin")
+    classifier_plugin_paths: Final = config_view.get("classifier_plugins")
+    if classifier_plugin_paths is not None:
+        source: Final = f"complexity_router_config.classifier_plugins on model {model_name!r}"
+        paths: Final = TypeAdapter(tuple[str, ...]).validate_python(classifier_plugin_paths)
+        if len(frozenset(paths)) != len(paths) or len(paths) < 2:
+            raise ValueError(f"{source} requires at least two distinct plugin paths")
+        if config_view.get("classifier_type") != "custom" or classifier_plugin_path is not None:
+            raise ValueError(
+                f"{source} requires classifier_type 'custom' and cannot be combined with classifier_plugin"
+            )
+        complexity_router_config["classifier_plugins"] = tuple(  # rebind-ok: out-param, resolved in place
+            resolve_classifier_plugin(path, config_file_path, source) for path in paths
+        )
     if isinstance(classifier_plugin_path, str):
         resolved_classifier: Final = resolve_classifier_plugin(
             plugin_path=classifier_plugin_path,

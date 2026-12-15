@@ -2539,12 +2539,17 @@ class ComplexityRouter(CustomLogger):
         from litellm.types.router import RoutingContext
 
         plugin: Final = self.config.classifier_plugin
-        if plugin is None:
+        plugins: Final = self.config.classifier_plugins or ((plugin,) if plugin is not None else ())
+        if not plugins:
             return self._classifier_failure_outcome(
                 "classifier_plugin is not set", prompt, system_prompt, failure_reason="not_configured"
             )
         kwargs: Final = request_kwargs if request_kwargs is not None else EMPTY_MAPPING
         pools: Final = self._tier_pools()
+
+        async def collect_votes(context: RoutingContext) -> tuple[object, ...]:
+            return tuple([await classifier.classify(context) for classifier in plugins])
+
         try:
             context: Final = RoutingContext(
                 raw_messages=raw_messages or (),
@@ -2555,8 +2560,8 @@ class ComplexityRouter(CustomLogger):
                 candidate_models=tuple(model for pool in pools.values() for model in pool),
                 metadata=kwargs.get(get_metadata_variable_name_from_kwargs(kwargs)) or EMPTY_MAPPING,
             )
-            verdict: Final = await asyncio.wait_for(
-                plugin.classify(context), timeout=self.config.classifier_plugin_timeout_ms / 1000
+            verdicts: Final = await asyncio.wait_for(
+                collect_votes(context), timeout=self.config.classifier_plugin_timeout_ms / 1000
             )
         except asyncio.TimeoutError as e:
             return self._classifier_failure_outcome(
@@ -2574,37 +2579,33 @@ class ComplexityRouter(CustomLogger):
                 failure_reason=_classifier_failure_reason(e),
                 error_type=type(e).__name__,
             )
-        if verdict is None:
+        votes: Final = tuple(verdict for verdict in verdicts if verdict is not None)
+        if not votes:
             return self._classifier_failure_outcome(
                 "classifier plugin declined to classify", prompt, system_prompt, failure_reason="declined"
             )
-        if not isinstance(verdict, str):
-            return self._classifier_failure_outcome(
-                f"classifier plugin returned a non-string verdict of type {type(verdict).__name__}",
-                prompt,
-                system_prompt,
-                failure_reason="invalid_response",
-            )
-        tier: Final = self.config.resolve_classified_tier(verdict)
-        if tier is None:
-            return self._classifier_failure_outcome(
-                f"classifier plugin returned unknown tier {verdict!r}",
-                prompt,
-                system_prompt,
-                failure_reason="invalid_response",
-            )
-        tier_key: Final = _tier_name(tier)
-        if not pools.get(tier_key):
-            return self._classifier_failure_outcome(
-                f"classifier plugin returned tier {tier_key!r}, which has no models configured",
-                prompt,
-                system_prompt,
-                failure_reason="invalid_response",
-            )
+        resolved: Final = tuple(
+            self.config.resolve_classified_tier(vote) if isinstance(vote, str) else None for vote in votes
+        )
+        for vote, tier in zip(votes, resolved, strict=True):
+            if tier is None or not pools.get(_tier_name(tier)):
+                return self._classifier_failure_outcome(
+                    (
+                        f"classifier plugin returned a non-string verdict of type {type(vote).__name__}"
+                        if not isinstance(vote, str)
+                        else f"classifier plugin returned unknown tier {vote!r}"
+                        if tier is None
+                        else f"classifier plugin returned tier {_tier_name(tier)!r}, which has no models configured"
+                    ),
+                    prompt,
+                    system_prompt,
+                    failure_reason="invalid_response",
+                )
+        winner: Final = max((tier for tier in resolved if tier is not None), key=self._active_tier_severity)
         return ClassificationOutcome(
-            tier=tier,
+            tier=winner,
             score=None,
-            signals=(f"classifier-plugin:{tier_key}",),
+            signals=(f"classifier-plugin:{_tier_name(winner)}",),
             cause="classifier_plugin",
         )
 

@@ -1,30 +1,36 @@
 model_list:
-  - model_name: poc-simple
+  - model_name: routing-simple
     litellm_params:
-      model: openai/gpt-6-luna
-      mock_response: Served by poc-simple
-  - model_name: poc-medium
+      model: os.environ/MULTI_CLASSIFIER_SIMPLE_MODEL
+      api_base: os.environ/MULTI_CLASSIFIER_API_BASE
+      api_key: os.environ/MULTI_CLASSIFIER_API_KEY
+  - model_name: routing-medium
     litellm_params:
-      model: openai/gpt-6-luna
-      mock_response: Served by poc-medium
-  - model_name: poc-complex
+      model: os.environ/MULTI_CLASSIFIER_MEDIUM_MODEL
+      api_base: os.environ/MULTI_CLASSIFIER_API_BASE
+      api_key: os.environ/MULTI_CLASSIFIER_API_KEY
+  - model_name: routing-complex
     litellm_params:
-      model: openai/gpt-6-luna
-      mock_response: Served by poc-complex
-  - model_name: poc-default
+      model: os.environ/MULTI_CLASSIFIER_COMPLEX_MODEL
+      api_base: os.environ/MULTI_CLASSIFIER_API_BASE
+      api_key: os.environ/MULTI_CLASSIFIER_API_KEY
+  - model_name: routing-fallback
     litellm_params:
-      model: openai/gpt-6-luna
-      mock_response: Served by poc-default
+      model: os.environ/MULTI_CLASSIFIER_FALLBACK_MODEL
+      api_base: os.environ/MULTI_CLASSIFIER_API_BASE
+      api_key: os.environ/MULTI_CLASSIFIER_API_KEY
   - model_name: multi-classifier
     litellm_params:
       model: auto_router/complexity_router
-      complexity_router_default_model: poc-default
+      complexity_router_default_model: routing-fallback
       complexity_router_config:
         classifier_type: custom
-        classifier_plugin: classifiers.multi_classifier
+        classifier_plugins:
+          - classifiers.intent_classifier
+          - classifiers.length_classifier
         classifier_plugin_timeout_ms: 250
         classifier_fallback: default_model
         tiers:
-          SIMPLE: poc-simple
-          MEDIUM: poc-medium
-          COMPLEX: poc-complex
+          SIMPLE: routing-simple
+          MEDIUM: routing-medium
+          COMPLEX: routing-complex

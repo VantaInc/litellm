@@ -1,13 +1,23 @@
-# Multi-classifier Auto Router example
+# Multi-classifier Auto Router
 
-Clients send `model: multi-classifier` to `/v1/chat/completions`. The YAML-configured plugin reads the latest human request. An intent classifier recognizes simple tasks such as translation and more complex tasks such as design. A separate length classifier votes for `MEDIUM` at 40 words or more. The higher tier wins when they disagree. If both abstain, the plugin returns no verdict and LiteLLM serves `poc-default`. A plugin exception, timeout, or unknown tier also sends the request to that deployment.
+Configure `classifier_plugins` on a custom complexity router to run multiple classifier plugins behind a single model alias. Each entry is a dotted path to an object with an async `classify(context)` method. Clients send requests to `multi-classifier`, and the router selects the deployment for the highest mapped tier returned by the classifiers.
 
-From the repository root, run this with the checkout's proxy dependencies installed. The example uses built-in tiers and mock deployments, so it runs without a LiteLLM license, provider credentials, or a database.
+The example registers two local classifiers. Intent recognizes tasks such as translation (`SIMPLE`) and design (`COMPLEX`). Length votes for `MEDIUM` when the latest human request contains at least 40 words. For a 40-word summary request, length wins and the router selects `routing-medium`. Both classifiers abstain on a short request with no recognized intent, such as “Hello there.”
+
+The full classifier list shares the configured 250 ms deadline. Plugins run in YAML order and should treat the shared request context as read-only. If all classifiers abstain, a classifier returns an invalid tier or raises an exception, or the deadline expires, the router follows `classifier_fallback`. This example uses `routing-fallback` as its default model. Provider retries and deployment failover use the usual LiteLLM router settings.
+
+Existing configurations with a single `classifier_plugin` still work. Configure either `classifier_plugin` or `classifier_plugins` for an alias. The example uses built-in tiers and runs without an Enterprise license.
+
+## Configure model deployments
+
+Set `MULTI_CLASSIFIER_SIMPLE_MODEL`, `MULTI_CLASSIFIER_MEDIUM_MODEL`, `MULTI_CLASSIFIER_COMPLEX_MODEL`, and `MULTI_CLASSIFIER_FALLBACK_MODEL` to your provider-qualified LiteLLM model IDs. Use the `openai/` prefix for an OpenAI-compatible endpoint. Set `MULTI_CLASSIFIER_API_BASE` to that endpoint's base URL, including `/v1` where required, and inject `MULTI_CLASSIFIER_API_KEY` and `LITELLM_MASTER_KEY` through your deployment's secret configuration.
+
+Choose a fallback deployment that can handle the requests intended for the alias. Review access to the alias alongside the tier and fallback deployments before allowing clients to use it. The example classifiers use simple, deterministic rules. Calibrate or replace them with classifiers that match the traffic you intend to serve.
+
+With proxy dependencies installed and those variables set, start the gateway from the repository root.
 
 ```sh
-export LITELLM_MASTER_KEY="sk-$(openssl rand -hex 32)"
-env -u LITELLM_LICENSE PYTHON_DOTENV_DISABLED=1 LITELLM_OFFLINE_MODE=True \
-  python -m litellm.proxy.proxy_cli \
+python -m litellm.proxy.proxy_cli \
   --config litellm/proxy/example_config_yaml/multi_classifier_router/proxy.yaml \
   --host 127.0.0.1 --port 4000
 ```
@@ -16,9 +26,7 @@ env -u LITELLM_LICENSE PYTHON_DOTENV_DISABLED=1 LITELLM_OFFLINE_MODE=True \
 curl -sS -i http://127.0.0.1:4000/v1/chat/completions \
   -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"multi-classifier","messages":[{"role":"user","content":"Translate this sentence."}]}'
+  -d '{"model":"multi-classifier","messages":[{"role":"user","content":"Translate this sentence into French: The train arrives at noon."}]}'
 ```
 
-Use the generated key in the request shell. The response body contains `Served by poc-simple` and the routing cause is `classifier_plugin`. Try `Design a scheduler.` for `poc-complex` or `Hello there.` for `poc-default` with cause `default_model_fallback`. The mock responses identify which deployment served the request. They provide no signal about model quality.
-
-Run the routing tests with `python -m pytest tests/unit/router_strategy/test_multi_classifier_router_example.py`.
+The response should include `x-litellm-complexity-router-tier: SIMPLE` and `x-litellm-complexity-router-cause: classifier_plugin`. To check fallback, send “Hello there.” and look for `x-litellm-complexity-router-cause: default_model_fallback`.

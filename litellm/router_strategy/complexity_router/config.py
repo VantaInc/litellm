@@ -1375,17 +1375,26 @@ class ComplexityRouterConfig(LiteLLMBaseModel):
     classifier_plugin: ClassifierPlugin | None = Field(
         default=None,
         description=(
-            "Custom classifier deciding the tier; required when classifier_type is 'custom'. In the proxy "
+            "Single custom classifier deciding the tier. Use either this field or classifier_plugins. In the proxy "
             "config, a dotted path to a ClassifierPlugin instance (resolved at startup, like plugins). Its "
             "classify(context) receives the request messages and metadata (caller identity included) and "
             "returns the name of the tier to route to, or None to decline and let classifier_fallback decide."
+        ),
+    )
+    classifier_plugins: tuple[ClassifierPlugin, ...] | None = Field(
+        default=None,
+        min_length=2,
+        description=(
+            "Two or more custom classifiers. In proxy YAML, list their dotted paths. Classifiers run in "
+            "order within one shared timeout. The highest configured tier wins. A failure or invalid "
+            "verdict invokes classifier_fallback. Mutually exclusive with classifier_plugin."
         ),
     )
     classifier_plugin_timeout_ms: int = Field(
         default=3000,
         gt=0,
         description=(
-            "Timeout budget for the classifier plugin call, in milliseconds. On expiry the fallback "
+            "Shared timeout budget for the classifier plugin calls, in milliseconds. On expiry the fallback "
             "path decides the tier. Only applies when classifier_type is 'custom'."
         ),
     )
@@ -1916,13 +1925,19 @@ class ComplexityRouterConfig(LiteLLMBaseModel):
     def _validate_classifier_config(self) -> "ComplexityRouterConfig":
         if self.uses_llm_classifier and self.classifier_llm_config is None:
             raise ValueError(f"classifier_llm_config is required when classifier_type is {self.classifier_type!r}")
-        if self.classifier_type == "custom" and self.classifier_plugin is None:
-            raise ValueError("classifier_plugin is required when classifier_type is 'custom'")
+        if self.classifier_plugin is not None and self.classifier_plugins is not None:
+            raise ValueError("classifier_plugin and classifier_plugins are mutually exclusive")
+        if self.classifier_type == "custom" and self.classifier_plugin is None and self.classifier_plugins is None:
+            raise ValueError(
+                "classifier_plugin is required when classifier_type is 'custom' and classifier_plugins is unset"
+            )
         if self.classifier_plugin is not None and self.classifier_type != "custom":
             raise ValueError(
                 f"classifier_plugin is set but classifier_type is {self.classifier_type!r}; "
                 "the plugin would never run. Set classifier_type 'custom' or remove classifier_plugin"
             )
+        if self.classifier_plugins is not None and self.classifier_type != "custom":
+            raise ValueError("classifier_plugins requires classifier_type 'custom'")
         return self
 
     @model_validator(mode="after")
