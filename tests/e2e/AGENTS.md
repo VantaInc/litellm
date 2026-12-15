@@ -343,7 +343,7 @@ other.<area>.<case>.<assertion>
 
 - when it comes to typing an input schema for an api endpoint, have it type X = A | B | C ... where X = exhaustive union of all supported input schemas and A, B, C typically are composed by a base type. types are only pretty for a api request / response body. make sure to compose types instead of repeating the same base attributes over and over again.
  
-- spin up a local proxy by running the litellm proxy locally (`litellm --config <your-e2e-config>.yml --port 4000`, see CONTRIBUTING.md), make sure all tests pass. if a test fails due to an internally found issue, let users know to create a linear ticket for it. 
+- spin up a local proxy by running the litellm proxy locally (`litellm --config <your-e2e-config>.yml --port 4000`, see CONTRIBUTING.md), make sure all tests pass.
 
 - do not use xfail markers, tests should be written in a form that the end user expects it to pass
 - the `codex/` suite is the one exception: each setup that a LiteLLM or provider bug breaks may carry the strict xfail `with_expected_failures` in `codex/setups.py` adds, which expects only a `MissingFeature` from the row's feature check, with a plain one-sentence reason for that setup, so it keeps running and goes red once the bug is fixed. Strict only, and never on a flaky setup (one that passes some runs and fails others)
