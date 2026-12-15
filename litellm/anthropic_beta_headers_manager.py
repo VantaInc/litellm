@@ -153,8 +153,7 @@ def get_beta_headers_config(url: str) -> dict[str, object]:
         Dict containing the beta headers configuration
     """
     # Check if local-only mode is enabled
-    if is_offline_mode() or os.getenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", "").lower() == "true":
-        # verbose_logger.debug("Using local Anthropic beta headers config (LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS=True)")
+    if is_offline_mode() or os.getenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", "true").strip().lower() != "false":
         return GetAnthropicBetaHeadersConfig.load_local_beta_headers_config()
 
     try:

@@ -11447,7 +11447,7 @@
         "title": "Agent Builder",
         "saveAgent": "Save Agent",
         "subtitle": "Build Agents that pass your compliance requirements.",
-        "experimentalNotice": "Agent Builder is experimental and may change or be removed without notice. We’d love your feedback—email us at <email>product@berri.ai</email>.",
+        "experimentalNotice": "Agent Builder is experimental and may change or be removed without notice.",
         "agents": "Agents",
         "addAgent": "Add agent",
         "newAgent": "New agent",

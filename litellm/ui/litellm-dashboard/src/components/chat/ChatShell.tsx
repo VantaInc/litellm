@@ -13,14 +13,12 @@ import {
   Search,
   Settings2,
   ChevronDown,
-  Info,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -200,15 +198,6 @@ function ChatShellLayout({ children }: { children: React.ReactNode }) {
                     {label}
                   </DropdownMenuItem>
                 ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  render={
-                    <a href="https://github.com/BerriAI/litellm/discussions/32085" target="_blank" rel="noreferrer" />
-                  }
-                >
-                  <Info className="size-4" />
-                  {t("chat.shell.shareFeedback")}
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarMenuItem>

@@ -85,7 +85,7 @@ def _remote(url: str, use_http_settings: bool) -> CostMapSource | None:
     # Can't use get_secret_bool here: this runs during litellm.__init__ before litellm._key_management_settings is set
     return CostMapSource.remote(
         url,
-        local_only=os.getenv("LITELLM_LOCAL_MODEL_COST_MAP", "").lower() == "true",
+        local_only=os.getenv("LITELLM_LOCAL_MODEL_COST_MAP", "true").strip().lower() != "false",
         offline=is_offline_mode(),
         use_http_settings=use_http_settings,
     )

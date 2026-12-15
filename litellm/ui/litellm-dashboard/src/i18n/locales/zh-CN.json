@@ -11163,7 +11163,7 @@
         "title": "智能体构建器",
         "saveAgent": "保存智能体",
         "subtitle": "构建满足合规要求的智能体。",
-        "experimentalNotice": "智能体构建器为实验性功能，可能会在不另行通知的情况下更改或移除。欢迎提供反馈，请发送邮件至 <email>product@berri.ai</email>。",
+        "experimentalNotice": "智能体构建器为实验性功能，可能会在不另行通知的情况下更改或移除。",
         "agents": "智能体",
         "addAgent": "添加智能体",
         "newAgent": "新建智能体",

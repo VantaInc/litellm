@@ -190,8 +190,9 @@ async fn a_refused_remote_cost_map_leaves_the_bundled_one_in_use() {
 }
 
 #[rstest]
-#[case::local_map(Environment { litellm_local_model_cost_map: Flag(true), ..Environment::default() })]
-#[case::offline(Environment { litellm_offline_mode: Flag(true), ..Environment::default() })]
+#[case::default_local(Environment::default())]
+#[case::local_map(Environment { litellm_local_model_cost_map: Some("true".to_owned()), ..Environment::default() })]
+#[case::offline(Environment { litellm_local_model_cost_map: Some("false".to_owned()), litellm_offline_mode: Flag(true), ..Environment::default() })]
 #[tokio::test]
 async fn a_bundled_only_setting_starts_no_refresh(#[case] environment: Environment) {
     let rust = Rust::start(&MockServer::start().await).await;

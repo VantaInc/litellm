@@ -663,10 +663,10 @@ async def get_policy_templates(
     Fetches from GitHub with automatic fallback to local backup on failure.
     Set LITELLM_LOCAL_POLICY_TEMPLATES=true to skip GitHub and use local backup only.
     """
-    use_local: Final = is_offline_mode() or os.getenv("LITELLM_LOCAL_POLICY_TEMPLATES", "").strip().lower() in (
-        "true",
-        "1",
-        "yes",
+    use_local: Final = is_offline_mode() or os.getenv("LITELLM_LOCAL_POLICY_TEMPLATES", "true").strip().lower() not in (
+        "false",
+        "0",
+        "no",
     )
     if use_local:
         return _load_policy_templates_from_local_backup()
