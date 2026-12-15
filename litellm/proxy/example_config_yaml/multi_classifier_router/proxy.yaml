@@ -1,0 +1,30 @@
+model_list:
+  - model_name: poc-simple
+    litellm_params:
+      model: openai/gpt-6-luna
+      mock_response: Served by poc-simple
+  - model_name: poc-medium
+    litellm_params:
+      model: openai/gpt-6-luna
+      mock_response: Served by poc-medium
+  - model_name: poc-complex
+    litellm_params:
+      model: openai/gpt-6-luna
+      mock_response: Served by poc-complex
+  - model_name: poc-default
+    litellm_params:
+      model: openai/gpt-6-luna
+      mock_response: Served by poc-default
+  - model_name: multi-classifier
+    litellm_params:
+      model: auto_router/complexity_router
+      complexity_router_default_model: poc-default
+      complexity_router_config:
+        classifier_type: custom
+        classifier_plugin: classifiers.multi_classifier
+        classifier_plugin_timeout_ms: 250
+        classifier_fallback: default_model
+        tiers:
+          SIMPLE: poc-simple
+          MEDIUM: poc-medium
+          COMPLEX: poc-complex
