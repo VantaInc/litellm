@@ -54,7 +54,6 @@ data "aws_iam_policy_document" "secrets_access" {
       [local.master_key_secret_arn],
       aws_secretsmanager_secret.license[*].arn,
       local.ui_password_secret_arn[*],
-      aws_secretsmanager_secret.billing_metrics_client_secret[*].arn,
       aws_secretsmanager_secret.database_url[*].arn,
       aws_secretsmanager_secret.redis_url[*].arn,
       local.extra_secret_arns,

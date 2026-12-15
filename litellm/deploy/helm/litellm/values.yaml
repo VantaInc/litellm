@@ -244,16 +244,6 @@ masterKey:
   secretKey: master-key
   generate: false
 
-# Optional: enterprise billable-request metering. When enabled, the gateway and
-# backend count successful requests to inference, MCP, and A2A endpoints. Requires
-# an enterprise license.
-billingMetrics:
-  enabled: false
-  endpoint: https://telemetry.litellm.ai
-  tokenUrl: https://litellm-prod.auth.us-west-1.amazoncognito.com/oauth2/token
-  secretName: litellm-billing-metrics
-  exportIntervalMs: ""
-
 # Postgres connection. The chart ships no database; point `writer` at your
 # own PostgreSQL (managed or self hosted) and its credentials Secret.
 database:

@@ -126,17 +126,6 @@ run "existing_runtime_account_cannot_reuse_managed_ui_identity" {
   expect_failures = [google_cloud_run_v2_service.ui]
 }
 
-run "existing_service_account_still_requires_billing_credentials" {
-  command = plan
-
-  variables {
-    runtime_service_account_email = "customer-runtime@test-project.iam.gserviceaccount.com"
-    billing_metrics_endpoint      = "https://metrics.example.com"
-  }
-
-  expect_failures = [var.billing_metrics_endpoint]
-}
-
 run "deps_only_creates_no_runtime" {
   command = plan
 

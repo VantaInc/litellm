@@ -104,23 +104,6 @@ resource "aws_secretsmanager_secret_version" "ui_password" {
   secret_string = var.ui_password
 }
 
-resource "aws_secretsmanager_secret" "billing_metrics_client_secret" {
-  count = local.billing_metrics_client_secret_enabled ? 1 : 0
-
-  name                    = "${local.name}-billing-metrics-client-secret"
-  description             = "LITELLM_BILLING_METRICS_CLIENT_SECRET for gateway + backend."
-  recovery_window_in_days = 0
-
-  tags = local.tags
-}
-
-resource "aws_secretsmanager_secret_version" "billing_metrics_client_secret" {
-  count = local.billing_metrics_client_secret_enabled ? 1 : 0
-
-  secret_id     = aws_secretsmanager_secret.billing_metrics_client_secret[0].id
-  secret_string = var.billing_metrics_client_secret
-}
-
 resource "aws_secretsmanager_secret" "db_master_password" {
   count                   = local.create_db_master_secret ? 1 : 0
   name                    = "${local.name}-db-master-password"

@@ -220,28 +220,6 @@ AgentOps) live under `proxy_config.litellm_settings.callbacks` and are
 orthogonal to the OTLP variables above; their credentials still go in
 `*_extra_secrets`.
 
-### Enterprise billing metrics
-
-License-gated request metering uses Cognito bearer authentication. Set the
-endpoint, client ID, and token URL as plain values, and provide the client
-secret through the sensitive Terraform variable. The client secret is stored
-in Secrets Manager and injected into both gateway and backend tasks
-
-```hcl
-billing_metrics_endpoint = "https://telemetry.litellm.ai/v1/metrics"
-billing_metrics_client_id = "cognito-client-id"
-billing_metrics_token_url = "https://litellm-prod.auth.us-west-1.amazoncognito.com/oauth2/token"
-```
-
-```bash
-export TF_VAR_billing_metrics_client_secret="cognito-client-secret"
-```
-
-The client ID and client secret are required when the endpoint is set
-Metering also requires an enterprise license. To tune the export cadence, set
-`LITELLM_BILLING_METRICS_EXPORT_INTERVAL_MS` through `gateway_extra_env` /
-`backend_extra_env`
-
 ### Prometheus metrics sidecar
 
 `gateway_metrics_port` adds a `metrics` sidecar
