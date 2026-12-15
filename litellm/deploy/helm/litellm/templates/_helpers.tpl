@@ -175,27 +175,6 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- end -}}
 
-{{- define "litellm.billingMetricsEnv" -}}
-- name: LITELLM_BILLING_METRICS_ENDPOINT
-  value: {{ required "billingMetrics.endpoint is required when billingMetrics.enabled is true" .Values.billingMetrics.endpoint | quote }}
-- name: LITELLM_BILLING_METRICS_TOKEN_URL
-  value: {{ required "billingMetrics.tokenUrl is required when billingMetrics.enabled is true" .Values.billingMetrics.tokenUrl | quote }}
-- name: LITELLM_BILLING_METRICS_CLIENT_ID
-  valueFrom:
-    secretKeyRef:
-      name: {{ required "billingMetrics.secretName is required when billingMetrics.enabled is true" .Values.billingMetrics.secretName }}
-      key: client-id
-- name: LITELLM_BILLING_METRICS_CLIENT_SECRET
-  valueFrom:
-    secretKeyRef:
-      name: {{ required "billingMetrics.secretName is required when billingMetrics.enabled is true" .Values.billingMetrics.secretName }}
-      key: client-secret
-{{- with .Values.billingMetrics.exportIntervalMs }}
-- name: LITELLM_BILLING_METRICS_EXPORT_INTERVAL_MS
-  value: {{ . | quote }}
-{{- end }}
-{{- end -}}
-
 
 {{/*
 Per-component selector labels — used in both Service selectors and Deployment matchLabels.

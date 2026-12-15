@@ -79,20 +79,6 @@ locals {
     { name = "OTEL_HEADERS", valueFrom = var.otel_headers_secret_arn },
   ] : []
 
-  # Enterprise request metering, gated on billing_metrics_endpoint.
-  billing_metrics_enabled               = var.billing_metrics_endpoint != ""
-  billing_metrics_client_secret_enabled = local.billing_metrics_enabled && var.billing_metrics_client_secret != ""
-
-  billing_metrics_env = local.billing_metrics_enabled ? [
-    { name = "LITELLM_BILLING_METRICS_ENDPOINT", value = var.billing_metrics_endpoint },
-    { name = "LITELLM_BILLING_METRICS_CLIENT_ID", value = var.billing_metrics_client_id },
-    { name = "LITELLM_BILLING_METRICS_TOKEN_URL", value = var.billing_metrics_token_url },
-  ] : []
-
-  billing_metrics_secrets = local.billing_metrics_client_secret_enabled ? [
-    { name = "LITELLM_BILLING_METRICS_CLIENT_SECRET", valueFrom = aws_secretsmanager_secret.billing_metrics_client_secret[0].arn },
-  ] : []
-
   managed_db_env = var.create_database ? [
     { name = "IAM_TOKEN_DB_AUTH", value = "true" },
     { name = "DATABASE_HOST", value = aws_rds_cluster.this[0].endpoint },
@@ -148,7 +134,6 @@ locals {
     local.byo_database_secrets,
     local.byo_redis_secrets,
     local.otel_secrets,
-    local.billing_metrics_secrets,
   )
 
   # Backend-only managed secrets. UI_PASSWORD is consumed by the management
@@ -264,7 +249,6 @@ locals {
     local.shared_env,
     [for e in local.model_store_env : e if !contains(concat(keys(var.gateway_extra_env), keys(var.gateway_extra_secrets)), e.name)],
     local.gateway_otel_env,
-    local.billing_metrics_env,
     local.gateway_extra_env_list,
     local.proxy_config_env,
     local.metrics_env,
@@ -305,13 +289,6 @@ locals {
 # ---------- Gateway ----------
 resource "aws_ecs_task_definition" "gateway" {
   lifecycle {
-    precondition {
-      condition = var.billing_metrics_endpoint == "" || (
-        var.billing_metrics_client_id != "" && var.billing_metrics_client_secret != ""
-      )
-      error_message = "billing_metrics_client_id and billing_metrics_client_secret are required when billing_metrics_endpoint is set."
-    }
-
     precondition {
       condition     = !var.gateway_connection_pool_enabled || local.database_enabled
       error_message = "gateway_connection_pool_enabled needs a database: set create_database = true or pass database_url."
@@ -416,7 +393,6 @@ resource "aws_ecs_service" "gateway" {
     aws_secretsmanager_secret_version.license,
     aws_secretsmanager_secret_version.database_url,
     aws_secretsmanager_secret_version.redis_url,
-    aws_secretsmanager_secret_version.billing_metrics_client_secret,
   ]
 
   tags = local.tags
@@ -424,18 +400,6 @@ resource "aws_ecs_service" "gateway" {
 
 # ---------- Backend ----------
 resource "aws_ecs_task_definition" "backend" {
-  # Same guard as the gateway: the backend meters too (it serves the named-server
-  # MCP transport), and a targeted apply of just this resource must not slip a
-  # billing endpoint through without the credentials to use it.
-  lifecycle {
-    precondition {
-      condition = var.billing_metrics_endpoint == "" || (
-        var.billing_metrics_client_id != "" && var.billing_metrics_client_secret != ""
-      )
-      error_message = "billing_metrics_client_id and billing_metrics_client_secret are required when billing_metrics_endpoint is set."
-    }
-  }
-
   family                   = "${local.name}-backend"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
@@ -456,7 +420,6 @@ resource "aws_ecs_task_definition" "backend" {
           local.shared_env,
           local.model_store_env,
           local.backend_otel_env,
-          local.billing_metrics_env,
           local.backend_extra_env_list,
           local.proxy_config_env,
         )
@@ -515,7 +478,6 @@ resource "aws_ecs_service" "backend" {
     aws_secretsmanager_secret_version.ui_password,
     aws_secretsmanager_secret_version.database_url,
     aws_secretsmanager_secret_version.redis_url,
-    aws_secretsmanager_secret_version.billing_metrics_client_secret,
   ]
 
   tags = local.tags

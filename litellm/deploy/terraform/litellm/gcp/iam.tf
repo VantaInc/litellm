@@ -107,14 +107,6 @@ resource "google_secret_manager_secret_iam_member" "otel_headers" {
   member    = "serviceAccount:${local.runtime_service_account_email}"
 }
 
-resource "google_secret_manager_secret_iam_member" "billing_metrics_client_secret" {
-  count = local.billing_metrics_client_secret_enabled ? 1 : 0
-
-  secret_id = google_secret_manager_secret.billing_metrics_client_secret[0].id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${local.runtime_service_account_email}"
-}
-
 resource "google_secret_manager_secret_iam_member" "metrics_run_monitoring" {
   count = local.metrics_enabled ? 1 : 0
 

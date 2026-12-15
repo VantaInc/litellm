@@ -113,9 +113,6 @@ spec:
             {{- if .Values.database.connectionPool.enabled }}
             {{- include "litellm.connectionPoolEnv" $ | nindent 12 }}
             {{- end }}
-            {{- if .Values.billingMetrics.enabled }}
-            {{- include "litellm.billingMetricsEnv" . | nindent 12 }}
-            {{- end }}
             {{- if .Values.gateway.metricsServer.enabled }}
             {{- if eq (int .Values.gateway.metricsServer.port) 4000 }}
             {{- fail (printf "gateway.metricsServer.port must differ from the %s port 4000" $component) }}
