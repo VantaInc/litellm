@@ -1634,7 +1634,7 @@ async def test_get_autorouter_presets_fetches_once_per_process(monkeypatch, rese
         get_autorouter_presets,
     )
 
-    monkeypatch.delenv("LITELLM_LOCAL_AUTOROUTER_PRESETS", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_AUTOROUTER_PRESETS", "false")
     remote = _AUTOROUTER_PRESETS_ADAPTER.validate_python(
         {
             "remote_only": {
@@ -1661,7 +1661,7 @@ async def test_get_autorouter_presets_fetches_once_per_process(monkeypatch, rese
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("flag", ["LITELLM_LOCAL_AUTOROUTER_PRESETS", "LITELLM_OFFLINE_MODE"])
+@pytest.mark.parametrize("flag", [None, "LITELLM_LOCAL_AUTOROUTER_PRESETS", "LITELLM_OFFLINE_MODE"])
 async def test_get_autorouter_presets_local_flags_serve_bundled_without_fetching(
     monkeypatch, reset_autorouter_presets_cache, flag
 ):
@@ -1671,7 +1671,8 @@ async def test_get_autorouter_presets_local_flags_serve_bundled_without_fetching
     )
 
     monkeypatch.delenv("LITELLM_LOCAL_AUTOROUTER_PRESETS", raising=False)
-    monkeypatch.setenv(flag, "True")
+    if flag is not None:
+        monkeypatch.setenv(flag, "True")
     calls = []
 
     async def fake_fetch(url):
@@ -1695,7 +1696,7 @@ async def test_get_autorouter_presets_single_flight_on_concurrent_cold_start(
         get_autorouter_presets,
     )
 
-    monkeypatch.delenv("LITELLM_LOCAL_AUTOROUTER_PRESETS", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_AUTOROUTER_PRESETS", "false")
     remote = _AUTOROUTER_PRESETS_ADAPTER.validate_python(
         {
             "remote_only": {
@@ -1730,7 +1731,7 @@ async def test_get_autorouter_presets_caches_bundled_fallback_on_remote_failure(
 ):
     from litellm.proxy.public_endpoints.public_endpoints import get_autorouter_presets
 
-    monkeypatch.delenv("LITELLM_LOCAL_AUTOROUTER_PRESETS", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_AUTOROUTER_PRESETS", "false")
     calls = []
 
     async def broken_fetch(url):
