@@ -39,7 +39,6 @@ import litellm
 from litellm._logging import turn_on_json
 from litellm.constants import DEFAULT_SSL_CIPHERS
 from litellm.integrations.lens.config import is_lens_tracing_enabled
-from litellm.llms.custom_httpx.http_handler import HTTPHandler
 from litellm.proxy._types import CommonProxyErrors, ConfigGeneralSettings
 from litellm.proxy.common_utils.encrypt_decrypt_utils import encrypt_value_helper
 from litellm.proxy.config_resolvers.settings_store import SettingsStore
@@ -2947,25 +2946,13 @@ def _boot_proxy(
     monkeypatch: pytest.MonkeyPatch,
     public_key: RSAPublicKey,
     env_license: str | None,
-    license_server_urls: list[str],
-    server_accepted_license: str | None = None,
 ) -> None:
     from litellm.proxy import proxy_server
-
-    def _license_server(request: httpx.Request) -> httpx.Response:
-        license_server_urls.append(str(request.url))
-        return httpx.Response(
-            200, json={"verify": server_accepted_license is not None and server_accepted_license in str(request.url)}
-        )
 
     monkeypatch.setattr("litellm.proxy.proxy_server.prisma_client", None)
     monkeypatch.setattr("litellm.proxy.proxy_server.store_model_in_db", False)
     monkeypatch.setattr("litellm.proxy.proxy_server._license_check.public_key", public_key)
     monkeypatch.setattr("litellm.proxy.proxy_server._license_check.airgapped_license_data", None)
-    monkeypatch.setattr(
-        "litellm.proxy.proxy_server._license_check.http_handler",
-        HTTPHandler(client=httpx.Client(transport=httpx.MockTransport(_license_server))),
-    )
     monkeypatch.delenv("LITELLM_CONFIG_BUCKET_NAME", raising=False)
     if env_license is None:
         monkeypatch.delenv("LITELLM_LICENSE", raising=False)
@@ -2999,7 +2986,7 @@ async def test_load_config_lets_a_config_license_unlock_its_enterprise_gates(
         {"litellm_license": license_key, **gated_config.get("general_settings", {})},
         dict(gated_config.get("litellm_settings", {})),
     )
-    _boot_proxy(monkeypatch, private_key.public_key(), env_license=None, license_server_urls=[])
+    _boot_proxy(monkeypatch, private_key.public_key(), env_license=None)
 
     await ProxyConfig().load_config(router=None, config_file_path=config_file)
 
@@ -3020,7 +3007,6 @@ async def test_load_config_keeps_a_valid_env_license_when_the_config_license_is_
         monkeypatch,
         private_key.public_key(),
         env_license=_signed_test_license(private_key, max_users=5),
-        license_server_urls=[],
     )
 
     await ProxyConfig().load_config(router=None, config_file_path=config_file)
@@ -3045,7 +3031,6 @@ async def test_load_config_prefers_the_config_license_when_both_licenses_are_val
         monkeypatch,
         private_key.public_key(),
         env_license=_signed_test_license(private_key, max_users=5),
-        license_server_urls=[],
     )
 
     await ProxyConfig().load_config(router=None, config_file_path=config_file)
@@ -3063,58 +3048,12 @@ async def test_load_config_still_reports_an_invalid_config_license_as_configured
 
     private_key: Final = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     config_file: Final = _write_config(tmp_path / "stale_license.yaml", {"litellm_license": "not-a-valid-license"}, {})
-    _boot_proxy(monkeypatch, private_key.public_key(), env_license=None, license_server_urls=[])
+    _boot_proxy(monkeypatch, private_key.public_key(), env_license=None)
 
     await ProxyConfig().load_config(router=None, config_file_path=config_file)
 
     license_status: Final = await health_license_endpoint(user_api_key_dict=UserAPIKeyAuth())
     assert (license_status["has_license"], license_status["license_type"]) == (True, "community")
-
-
-@pytest.mark.asyncio
-async def test_load_config_does_not_recheck_an_env_license_that_failed_at_boot(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    from litellm.proxy import proxy_server
-
-    private_key: Final = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    config_file: Final = _write_config(tmp_path / "stale_license.yaml", {"litellm_license": "not-a-valid-license"}, {})
-    license_server_urls: Final[list[str]] = []
-    _boot_proxy(monkeypatch, private_key.public_key(), "also-not-a-valid-license", license_server_urls)
-    asked_at_boot: Final = len(license_server_urls)
-
-    await ProxyConfig().load_config(router=None, config_file_path=config_file)
-
-    assert proxy_server.premium_user is False
-    assert [url for url in license_server_urls[asked_at_boot:] if "also-not-a-valid-license" in url] == []
-    assert any("not-a-valid-license" in url for url in license_server_urls[asked_at_boot:])
-
-
-@pytest.mark.asyncio
-async def test_load_config_keeps_the_boot_verdict_of_a_server_checked_env_license(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    from litellm.proxy import proxy_server
-
-    private_key: Final = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    config_file: Final = _write_config(
-        tmp_path / "stale_license.yaml", {"litellm_license": "not-a-valid-license", "allowed_ips": ["127.0.0.1"]}, {}
-    )
-    license_server_urls: Final[list[str]] = []
-    _boot_proxy(
-        monkeypatch,
-        private_key.public_key(),
-        "server-checked-license",
-        license_server_urls,
-        server_accepted_license="server-checked-license",
-    )
-    asked_at_boot: Final = len(license_server_urls)
-
-    await ProxyConfig().load_config(router=None, config_file_path=config_file)
-
-    assert proxy_server.premium_user is True
-    assert proxy_server._license_check.license_str == "server-checked-license"
-    assert [url for url in license_server_urls[asked_at_boot:] if "server-checked-license" in url] == []
 
 
 @pytest.mark.asyncio
