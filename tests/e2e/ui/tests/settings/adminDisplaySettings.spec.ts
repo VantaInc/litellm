@@ -1,34 +1,31 @@
 import { expect, test, type APIRequestContext, type Page as BrowserPage, type Request } from "@playwright/test";
 import { ADMIN_STORAGE_PATH, INTERNAL_USER_STORAGE_PATH } from "../../constants";
 import { Page } from "../../fixtures/pages";
-import { dismissFeedbackPopup, navigateToPage } from "../../helpers/navigation";
+import { navigateToPage } from "../../helpers/navigation";
 import { masterKey } from "../../helpers/traffic";
 
 const banner = "/update/user_banner";
 const visibility = "/update/ui_settings";
 const theme = "/update/ui_theme_settings";
-const telemetry = "/telemetry/settings";
 
 const unpublished = { enabled: false, message: "", severity: "info" };
 const unrestricted = { enabled_ui_pages_internal_users: null };
 const defaultTheme = { logo_url: null, logo_url_dark: null, favicon_url: null };
-const enabledTelemetry = {
-  groups: ["heartbeat", "request_success", "token_info", "request_taxonomy", "event_details", "page_navigation"],
-  destination: "local_table",
-};
-const disabledTelemetry = { groups: [], destination: null };
 
 test.describe.configure({ mode: "serial" });
 test.use({ storageState: ADMIN_STORAGE_PATH });
 
 async function seed(request: APIRequestContext, path: string, data: object) {
-  const method = path === telemetry ? "PUT" : "PATCH";
-  const response = await request.fetch(path, { method, headers: { Authorization: `Bearer ${masterKey()}` }, data });
-  expect(response.ok(), `Seed ${method} ${path}: HTTP ${response.status()}`).toBe(true);
+  const response = await request.fetch(path, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${masterKey()}` },
+    data,
+  });
+  expect(response.ok(), `Seed PATCH ${path}: HTTP ${response.status()}`).toBe(true);
 }
 
 const isWrite = (request: Request, path: string) =>
-  request.method() === (path === telemetry ? "PUT" : "PATCH") && new URL(request.url()).pathname === path;
+  request.method() === "PATCH" && new URL(request.url()).pathname === path;
 
 async function submit(page: BrowserPage, path: string, action: () => Promise<void>, body: object, status?: number) {
   const [response] = await Promise.all([
@@ -51,12 +48,6 @@ async function openUiSettings(page: BrowserPage) {
 async function openVisibility(page: BrowserPage) {
   await openUiSettings(page);
   await page.getByRole("button", { name: "Configure Page Visibility" }).click();
-}
-
-async function openTelemetry(page: BrowserPage) {
-  await page.goto("/ui/telemetry");
-  await expect(page.getByRole("heading", { name: "Telemetry", exact: true })).toBeVisible();
-  await dismissFeedbackPopup(page);
 }
 
 test.describe("User banner", () => {
@@ -219,47 +210,5 @@ test.describe("UI theme", () => {
     }, 400);
     await expect(page.getByText("Failed to update theme settings")).toBeVisible();
     await expect(logo).toHaveValue("not-a-url");
-  });
-});
-
-test.describe("Telemetry", () => {
-  test.afterEach(async ({ request }) => seed(request, telemetry, disabledTelemetry));
-
-  test("turns off dependent groups and then all telemetry without clearing the destination", async ({ page, request }) => {
-    await seed(request, telemetry, enabledTelemetry);
-    await openTelemetry(page);
-    const success = page.getByRole("switch", { name: "Request success" });
-    await expect(success).toBeChecked();
-    await submit(page, telemetry, () => success.click(), {
-      groups: ["heartbeat", "page_navigation"],
-      destination: "local_table",
-    });
-    await expect(page.getByRole("switch", { name: "Token info" })).not.toBeChecked();
-    await page.getByRole("tab", { name: "Admin UI" }).click();
-    await expect(page.getByRole("switch", { name: "Page navigation" })).toBeChecked();
-    const power = page.getByRole("switch", { name: "Telemetry", exact: true });
-    await submit(page, telemetry, () => power.click(), { groups: [], destination: "local_table" });
-    await expect(power).not.toBeChecked();
-    await page.reload();
-    await expect(power).not.toBeChecked();
-    await expect(page.getByRole("radio", { name: /^Local table\b/ })).toBeChecked();
-  });
-
-  test("explains that turning telemetry on needs enterprise setup and does not write", async ({ page, request }) => {
-    await seed(request, telemetry, disabledTelemetry);
-    await openTelemetry(page);
-    const writes: Request[] = [];
-    page.on("request", (request) => {
-      if (isWrite(request, telemetry)) writes.push(request);
-    });
-    const power = page.getByRole("switch", { name: "Telemetry", exact: true });
-    await power.click();
-    const dialog = page.getByRole("dialog", { name: /enterprise/i });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/Telemetry can't be turned on from this page|Telemetry is only available on LiteLLM Enterprise/)).toBeVisible();
-    await dialog.getByRole("button", { name: "Close", exact: true }).last().click();
-    await expect(dialog).toBeHidden();
-    await expect(power).not.toBeChecked();
-    expect(writes).toHaveLength(0);
   });
 });

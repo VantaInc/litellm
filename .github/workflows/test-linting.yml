@@ -611,7 +611,6 @@ jobs:
           python ./tests/code_coverage_tests/ensure_async_clients_test.py
           python ./tests/code_coverage_tests/prevent_key_leaks_in_exceptions.py
           python ./tests/code_coverage_tests/check_unsafe_enterprise_import.py
-          python ./tests/code_coverage_tests/check_telemetry_imports.py
           python ./tests/code_coverage_tests/ban_copy_deepcopy_kwargs.py
           python ./tests/code_coverage_tests/check_fastuuid_usage.py
           python ./tests/code_coverage_tests/check_py310_typing_imports.py

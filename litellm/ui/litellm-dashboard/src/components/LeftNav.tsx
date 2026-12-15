@@ -551,13 +551,6 @@ const menuGroups: MenuGroup[] = [
             icon: <Palette {...ICON} />,
             roles: all_admin_roles,
           },
-          {
-            key: "telemetry",
-            page: "telemetry",
-            label: "shell.nav.items.telemetry",
-            icon: <Activity {...ICON} />,
-            roles: proxyAdminTierRoles,
-          },
         ],
       },
     ],

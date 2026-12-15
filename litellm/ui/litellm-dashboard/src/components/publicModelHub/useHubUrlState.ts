@@ -1,11 +1,8 @@
 "use client";
 
 import { createSerializer, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { type MouseEvent, useCallback, useEffect } from "react";
-
-import { recordUiEvent } from "@/lib/telemetry/uiEvents";
-import { routeSegmentForPathname } from "@/utils/uiHref";
 
 export const DEFAULT_HUB_TABS = ["models", "skills"] as const;
 export const HUB_TABS = ["models", "agents", "mcp", "skills"] as const;
@@ -17,7 +14,6 @@ const serializeOpen = createSerializer(OPEN_PARAM);
 
 export function useHubUrlState(showAgentsAndMcp: boolean | undefined) {
   const [state, setState] = useQueryStates(HUB_PARAMS);
-  const page = routeSegmentForPathname(usePathname() ?? "") || "home";
   const tabs: readonly HubTab[] = showAgentsAndMcp ? HUB_TABS : DEFAULT_HUB_TABS;
   const optionalTab = state.tab === "agents" || state.tab === "mcp" ? state.tab : null;
   const pendingTab = showAgentsAndMcp === undefined ? optionalTab : null;
@@ -32,10 +28,9 @@ export function useHubUrlState(showAgentsAndMcp: boolean | undefined) {
   );
   const setTab = useCallback(
     (next: HubTab) => {
-      void recordUiEvent({ page, action: "click", target: `tab=${next}` });
       void setState({ tab: next, open: null, openId: null });
     },
-    [page, setState],
+    [setState],
   );
   const open = pendingTab || retired ? null : state.open || null;
   return { tabs, tab, setTab, pendingTab, open, openId: open ? state.openId : null, setOpen };

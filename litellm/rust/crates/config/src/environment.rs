@@ -34,7 +34,6 @@ pub struct Environment {
     pub litellm_otel_v2: Option<String>,
     pub use_ddtrace: Option<String>,
     pub litellm_lens_url: Option<String>,
-    pub litellm_telemetry_endpoint: Option<String>,
     pub litellm_max_streaming_duration_seconds: Option<String>,
     pub router_max_fallbacks: Option<String>,
     pub default_max_retries: Option<String>,

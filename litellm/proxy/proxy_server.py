@@ -973,11 +973,6 @@ from litellm.proxy.spend_tracking.spend_event_producer import (
     SpendEventProducer,
     build_spend_event_producer,
 )
-from litellm.proxy.telemetry.endpoints import router as telemetry_router
-from litellm.proxy.telemetry.middleware import TelemetryMiddleware
-from litellm.proxy.telemetry.runtime import TelemetryRuntime
-from litellm.proxy.telemetry.settings import describe_errors as describe_telemetry_errors
-from litellm.proxy.telemetry.settings import load_settings as load_telemetry_settings
 from litellm.redis.stores.auth_cache import AuthObject
 from litellm.redis.stores.cache_invalidation import CacheInvalidation, PythonCaches, connect_invalidation
 from litellm.redis.stores.connection import connect
@@ -2266,27 +2261,6 @@ async def _proxy_lifespan(app: FastAPI, resources: AsyncExitStack) -> AsyncGener
         state: Final[ProxyLifespanState] = {"tracing_receiver": receiver, "database": database}
         from litellm.proxy.admin_mcp import admin_mcp_lifespan
 
-        telemetry_settings: Final = load_telemetry_settings()
-        if isinstance(telemetry_settings, ValidationError):
-            verbose_proxy_logger.warning(
-                "telemetry: invalid settings, leaving it off: %s", describe_telemetry_errors(telemetry_settings)
-            )
-        telemetry_start: Final = (
-            None
-            if isinstance(telemetry_settings, ValidationError)
-            else asyncio.create_task(
-                telemetry_runtime.start(
-                    litellm_version=version,
-                    settings=telemetry_settings,
-                    db=lambda: (  # pyright: ignore[reportArgumentType]  # PrismaWrapper forwards raw queries via __getattr__
-                        prisma_client.writer_db if prisma_client is not None else None
-                    ),
-                    register=litellm.logging_callback_manager.add_litellm_callback,
-                )
-            )
-        )
-        if telemetry_start is not None:
-            telemetry_start.add_done_callback(_log_telemetry_start_failure)
         startup_callbacks: Final = tuple(litellm.logging_callback_manager.get_all_callbacks())
         try:
             async with AsyncExitStack() as admin_mcp_stack:
@@ -2317,10 +2291,6 @@ async def _proxy_lifespan(app: FastAPI, resources: AsyncExitStack) -> AsyncGener
             await close_shared_aiohttp_sessions()
 
             await _drain_spend_event_producer_on_shutdown()
-            if telemetry_start is not None:
-                telemetry_start.cancel()
-                await asyncio.gather(telemetry_start, return_exceptions=True)
-            await telemetry_runtime.stop()
 
             # Shutdown event - finish or cancel in-flight scheduled jobs before the shutdown flushes and the DB disconnect
             if scheduler is not None and scheduler_executor is not None:
@@ -3046,21 +3016,6 @@ app.add_middleware(
     # since without one the fold would never be drained. Read at call time, so
     # it sees prisma_client as of the first request rather than import time.
     sink_factory=lambda: gateway_request_accumulator if prisma_client is not None else None,
-)
-telemetry_runtime: Final = TelemetryRuntime()
-
-
-def _log_telemetry_start_failure(task: asyncio.Task[None]) -> None:
-    error: Final = None if task.cancelled() else task.exception()
-    if error is not None:
-        verbose_proxy_logger.warning("telemetry: failed to start, leaving it off: %s", error)
-
-
-app.add_middleware(
-    TelemetryMiddleware,
-    sink_provider=lambda: telemetry_runtime.sink,
-    spawn=telemetry_runtime.spawn,
-    settle_timeout_s=lambda: telemetry_runtime.settings.settle_timeout_seconds,
 )
 app.add_middleware(BudgetReservationReleaseMiddleware, release=release_unbound_budget_reservation)
 app.add_middleware(RedisRequestBatchMiddleware)
@@ -23261,7 +23216,6 @@ include_router(app, coordination_redis_settings_router, RouteCategory.MANAGEMENT
 include_router(app, user_agent_analytics_router, RouteCategory.MANAGEMENT)
 include_router(app, gateway_request_router, RouteCategory.MANAGEMENT)
 include_router(app, request_error_router, RouteCategory.MANAGEMENT)
-include_router(app, telemetry_router, RouteCategory.MANAGEMENT)
 include_router(app, enterprise_router, RouteCategory.MANAGEMENT)
 include_router(app, ui_discovery_endpoints_router, RouteCategory.PUBLIC)
 include_router(app, agent_skills_discovery_router, RouteCategory.PUBLIC)
