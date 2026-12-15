@@ -434,15 +434,37 @@ class TestModelManagementAuthChecks:
         assert result is True
 
     @pytest.mark.asyncio
-    async def test_can_user_make_team_model_call_non_premium_fails(self):
-        """Test that non-premium users cannot make team model calls"""
-        with pytest.raises(Exception, match="You must be a LiteLLM Enterprise user to use this feature\\.") as exc_info:
+    async def test_can_user_make_team_model_call_without_license_enforces_team_scope(self):
+        """Without an enterprise license, a team admin can manage models for their own team but not another team."""
+        own_team = LiteLLM_TeamTable(
+            team_id="test_team",
+            team_alias="test_team",
+            members_with_roles=[Member(user_id=self.team_admin_user.user_id, role="admin")],
+        )
+        other_team = LiteLLM_TeamTable(
+            team_id="other_team",
+            team_alias="other_team",
+            members_with_roles=[Member(user_id=self.team_admin_user.user_id, role="user")],
+        )
+
+        assert (
             ModelManagementAuthChecks.can_user_make_team_model_call(
                 team_id="test_team",
-                user_api_key_dict=self.admin_user,
+                user_api_key_dict=self.team_admin_user,
+                team_obj=own_team,
                 premium_user=False,
             )
-        assert "403" in str(exc_info.value)
+            is True
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            ModelManagementAuthChecks.can_user_make_team_model_call(
+                team_id="other_team",
+                user_api_key_dict=self.team_admin_user,
+                team_obj=other_team,
+                premium_user=False,
+            )
+        assert exc_info.value.status_code == 403
 
     @pytest.mark.asyncio
     async def test_can_user_make_team_model_call_team_admin_success(self):
@@ -480,8 +502,8 @@ class TestModelManagementAuthChecks:
         assert result is True
 
     @pytest.mark.asyncio
-    async def test_allow_team_model_action_non_premium_fails(self):
-        """Test team model action fails for non-premium users"""
+    async def test_allow_team_model_action_succeeds_without_license(self):
+        """Test team model action succeeds for authorized users without an enterprise license"""
         model_params = Deployment(
             model_name="test_model",
             litellm_params=LiteLLM_Params(model="test_model", team_id="test_team"),
@@ -489,14 +511,13 @@ class TestModelManagementAuthChecks:
         )
         prisma_client = MockPrismaClient(team_exists=True)
 
-        with pytest.raises(Exception, match="You must be a LiteLLM Enterprise user to use this feature\\.") as exc_info:
-            await ModelManagementAuthChecks.allow_team_model_action(
-                model_params=model_params,
-                user_api_key_dict=self.admin_user,
-                prisma_client=prisma_client,
-                premium_user=False,
-            )
-        assert "403" in str(exc_info.value)
+        result = await ModelManagementAuthChecks.allow_team_model_action(
+            model_params=model_params,
+            user_api_key_dict=self.admin_user,
+            prisma_client=prisma_client,
+            premium_user=False,
+        )
+        assert result is True
 
     @pytest.mark.asyncio
     async def test_allow_team_model_action_nonexistent_team_fails(self):

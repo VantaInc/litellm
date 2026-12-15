@@ -3044,11 +3044,6 @@ class ModelManagementAuthChecks:
         prisma_client: PrismaClient,
         premium_user: bool,
     ) -> LiteLLM_TeamTable:
-        if premium_user is not True:
-            raise HTTPException(
-                status_code=403,
-                detail={"error": CommonProxyErrors.not_premium_user.value},
-            )
         row: Final = await _repo_team_table(prisma_client).find_unique(where={"team_id": team_id})
         if row is None:
             raise HTTPException(status_code=400, detail={"error": f"Team id={team_id} does not exist in db"})
@@ -3068,11 +3063,6 @@ class ModelManagementAuthChecks:
         team_obj: LiteLLM_TeamTable | None = None,
         premium_user: bool = False,
     ) -> Literal[True]:
-        if premium_user is False:
-            raise HTTPException(
-                status_code=403,
-                detail={"error": CommonProxyErrors.not_premium_user.value},
-            )
         if user_api_key_dict.user_role and user_api_key_dict.user_role == LitellmUserRoles.PROXY_ADMIN:
             return True
         elif team_obj is None or not is_team_admin(user_api_key_dict=user_api_key_dict, team_obj=team_obj):

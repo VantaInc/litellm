@@ -5,7 +5,7 @@ import OrganizationFilters, { FilterState } from "@/app/(dashboard)/organization
 import { useQueryClient } from "@tanstack/react-query";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import React, { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { Building2 } from "lucide-react";
 import DeleteResourceModal from "@/components/common_components/DeleteResourceModal";
 import { toast } from "@/lib/toast";
@@ -23,7 +23,7 @@ import { organizationIdFilter, useOrganizationsTableState } from "./useOrganizat
 interface OrganizationsPanelProps {
   userRole: string;
   accessToken: string | null;
-  premiumUser: boolean;
+  premiumUser?: boolean;
 }
 
 const ORGANIZATION_DETAIL_STATE = {
@@ -32,7 +32,7 @@ const ORGANIZATION_DETAIL_STATE = {
 };
 const ORGANIZATION_DETAIL_URL_KEYS = { tab: ORGANIZATION_TAB_URL_KEY };
 
-const OrganizationsPanel: React.FC<OrganizationsPanelProps> = ({ userRole, accessToken, premiumUser }) => {
+const OrganizationsPanel: React.FC<OrganizationsPanelProps> = ({ userRole, accessToken }) => {
   const { t } = useTranslation();
   const controlPlane = useControlPlane();
   const [{ org: selectedOrgId }, setOrganizationDetail] = useQueryStates(ORGANIZATION_DETAIL_STATE, {
@@ -101,34 +101,6 @@ const OrganizationsPanel: React.FC<OrganizationsPanelProps> = ({ userRole, acces
     setIsDeleteModalOpen(false);
     setOrgToDelete(null);
   };
-
-  if (!premiumUser) {
-    return (
-      <PageContent>
-        <PageHeader>
-          <PageHeaderTitle>
-            <Building2 />
-            {t("shell.nav.items.organizations")}
-          </PageHeaderTitle>
-          <PageHeaderDescription>
-            <Trans
-              i18nKey="organizations.panel.enterpriseNotice"
-              components={{
-                pricing: (
-                  <a
-                    href="https://www.litellm.ai/#pricing"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary underline-offset-4 hover:underline"
-                  />
-                ),
-              }}
-            />
-          </PageHeaderDescription>
-        </PageHeader>
-      </PageContent>
-    );
-  }
 
   return (
     <>

@@ -1550,16 +1550,18 @@ def test_validate_team_model_max_budget_accepts_a_zero_cap_and_prefixed_models()
     )
 
 
-def test_validate_team_model_max_budget_is_license_gated_only_when_set() -> None:
+def test_validate_team_model_max_budget_works_without_enterprise_license() -> None:
     from litellm.proxy.management_endpoints.common_utils import validate_team_model_max_budget
 
-    validate_team_model_max_budget(model_max_budget=None, premium_user=False)
-    validate_team_model_max_budget(model_max_budget={}, premium_user=False)
-    with pytest.raises(HTTPException) as exc:
+    assert validate_team_model_max_budget(model_max_budget=None, premium_user=False) is None
+    assert validate_team_model_max_budget(model_max_budget={}, premium_user=False) is None
+    assert (
         validate_team_model_max_budget(
-            model_max_budget={"gpt-4o": BudgetConfig(max_budget=1.0, budget_duration="1d")}, premium_user=False
+            model_max_budget={"gpt-4o": BudgetConfig(max_budget=1.0, budget_duration="1d")},
+            premium_user=False,
         )
-    assert exc.value.status_code == 403
+        is None
+    )
 
 
 @pytest.mark.parametrize(

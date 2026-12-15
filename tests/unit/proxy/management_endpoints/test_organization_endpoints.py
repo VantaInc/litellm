@@ -1549,26 +1549,12 @@ def _organization_test_client() -> TestClient:
 
 
 @pytest.mark.parametrize(("method", "path"), _organization_route_targets())
-def test_organization_routes_are_blocked_without_enterprise_license(monkeypatch, method, path):
-    """Every /organization route is enterprise-only, even for a proxy admin sending a valid request."""
-    from litellm.proxy import proxy_server
-
-    monkeypatch.setattr(proxy_server, "premium_user", False, raising=False)
-    monkeypatch.setattr(proxy_server, "prisma_client", None, raising=False)
-
-    response = _organization_test_client().request(method, path, **_organization_request(method, path))
-
-    assert response.status_code == 403
-    assert "Organizations" in response.json()["detail"]["error"]
-
-
-@pytest.mark.parametrize(("method", "path"), _organization_route_targets())
-def test_organization_routes_reach_their_handler_with_enterprise_license(monkeypatch, method, path):
-    """The same request a license refuses above now reaches the handler, which is the code reporting the missing database."""
+def test_organization_routes_reach_their_handler_without_enterprise_license(monkeypatch, method, path):
+    """Every /organization route reaches its handler without an enterprise license."""
     from litellm.proxy import proxy_server
     from litellm.proxy._types import CommonProxyErrors
 
-    monkeypatch.setattr(proxy_server, "premium_user", True, raising=False)
+    monkeypatch.setattr(proxy_server, "premium_user", False, raising=False)
     monkeypatch.setattr(proxy_server, "prisma_client", None, raising=False)
 
     response = _organization_test_client().request(method, path, **_organization_request(method, path))
@@ -1577,6 +1563,83 @@ def test_organization_routes_reach_their_handler_with_enterprise_license(monkeyp
     assert any(
         message in response.text for message in (CommonProxyErrors.db_not_connected_error.value, "No db connected")
     )
+
+
+@pytest.mark.asyncio
+async def test_org_admin_allowed_in_own_org_and_denied_outside_scope_without_license(monkeypatch):
+    """Without an enterprise license, an org admin passes access checks for their own org and is denied elsewhere."""
+    from datetime import datetime, timezone
+
+    from litellm.proxy import proxy_server
+    from litellm.proxy._types import (
+        DeleteOrganizationRequest,
+        LiteLLM_OrganizationMembershipTable,
+        LiteLLM_UserTable,
+        LitellmUserRoles,
+        NewOrganizationRequest,
+        UserAPIKeyAuth,
+    )
+    from litellm.proxy.management_endpoints.organization_endpoints import (
+        delete_organization,
+        new_organization,
+        verify_org_access,
+    )
+
+    monkeypatch.setattr(proxy_server, "premium_user", False, raising=False)
+
+    fixed_ts: Final = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    org_admin_user: Final = LiteLLM_UserTable(
+        user_id="org-admin-1",
+        user_role=LitellmUserRoles.INTERNAL_USER.value,
+        organization_memberships=[
+            LiteLLM_OrganizationMembershipTable(
+                user_id="org-admin-1",
+                organization_id="org-own",
+                user_role=LitellmUserRoles.ORG_ADMIN.value,
+                created_at=fixed_ts,
+                updated_at=fixed_ts,
+            )
+        ],
+    )
+    org_admin_auth: Final = UserAPIKeyAuth(
+        user_id="org-admin-1",
+        user_role=LitellmUserRoles.INTERNAL_USER,
+    )
+    monkeypatch.setattr(
+        "litellm.proxy.management_endpoints.organization_endpoints.get_user_object",
+        AsyncMock(return_value=org_admin_user),
+    )
+
+    prisma_stub: Final = MagicMock()
+    monkeypatch.setattr(proxy_server, "prisma_client", prisma_stub, raising=False)
+
+    await verify_org_access(
+        organization_id="org-own",
+        user_api_key_dict=org_admin_auth,
+        prisma_client=prisma_stub,
+    )
+
+    with pytest.raises(HTTPException) as other_org_exc:
+        await verify_org_access(
+            organization_id="org-other",
+            user_api_key_dict=org_admin_auth,
+            prisma_client=prisma_stub,
+        )
+    assert other_org_exc.value.status_code == 403
+
+    with pytest.raises(HTTPException) as create_exc:
+        await new_organization(
+            data=NewOrganizationRequest(organization_alias="unauthorized-org"),
+            user_api_key_dict=org_admin_auth,
+        )
+    assert create_exc.value.status_code == 401
+
+    with pytest.raises(HTTPException) as delete_exc:
+        await delete_organization(
+            data=DeleteOrganizationRequest(organization_ids=["org-own"]),
+            user_api_key_dict=org_admin_auth,
+        )
+    assert delete_exc.value.status_code == 401
 
 
 @pytest.mark.asyncio
