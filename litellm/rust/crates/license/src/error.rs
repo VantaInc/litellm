@@ -16,12 +16,6 @@ pub enum Error {
     Claims(#[source] serde_json::Error),
     #[error("license expired")]
     Expired,
-    #[error("license server request failed")]
-    Server(#[source] litellm_http::Error),
-    #[error("license server replied with status {0}")]
-    Status(u16),
-    #[error("license server reply has no boolean verify field")]
-    Reply(#[source] Option<serde_json::Error>),
     #[error("A LiteLLM license with the '{0}' feature lifts the limit.")]
     MissingFeature(Feature),
 }

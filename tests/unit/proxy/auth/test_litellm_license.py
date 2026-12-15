@@ -3,11 +3,9 @@ import logging
 from typing import Final
 from unittest.mock import MagicMock
 
-import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 
-from litellm.llms.custom_httpx.http_handler import HTTPHandler
 from litellm.proxy.auth.litellm_license import LicenseCheck
 
 
@@ -133,31 +131,14 @@ def test_valid_signed_wildcard_license_lifts_the_limit() -> None:
     assert license_check.auto_router_capability_limit() == 1
 
 
-@pytest.mark.parametrize(
-    ("reply", "premium"),
-    [
-        ({"verify": True}, True),
-        ({"verify": False}, False),
-        (["verify", True], False),
-        ({"verify": "true"}, False),
-        ({"verified": True}, False),
-    ],
-)
-def test_is_premium_follows_the_license_server_reply_for_an_unsigned_license(
-    monkeypatch: pytest.MonkeyPatch, reply: object, premium: bool
+def test_is_premium_rejects_unsigned_license_locally_without_network(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LITELLM_LICENSE", "license-the-public-key-did-not-sign")
-    requested: Final[list[str]] = []
-
-    def license_server(request: httpx.Request) -> httpx.Response:
-        requested.append(str(request.url))
-        return httpx.Response(200, json=reply)
-
     license_check: Final = LicenseCheck()
-    license_check.http_handler = HTTPHandler(client=httpx.Client(transport=httpx.MockTransport(license_server)))
-
-    assert license_check.is_premium() is premium
-    assert set(requested) == {"https://license.litellm.ai/verify_license/license-the-public-key-did-not-sign"}
+    assert not hasattr(license_check, "http_handler")
+    assert not hasattr(license_check, "_verify")
+    assert license_check.is_premium() is False
 
 
 @pytest.fixture
@@ -178,12 +159,10 @@ def _assert_no_license_in_logs(caplog: pytest.LogCaptureFixture, license_value: 
 
 
 @pytest.mark.parametrize("configured_at_init", [True, False])
-@pytest.mark.parametrize("premium", [True, False])
-def test_license_success_logs_do_not_include_license(
+def test_is_premium_logs_do_not_include_license(
     monkeypatch: pytest.MonkeyPatch,
     license_logs: pytest.LogCaptureFixture,
     configured_at_init: bool,
-    premium: bool,
 ) -> None:
     license_value: Final = "test-only-private-license-marker"
     monkeypatch.delenv("LITELLM_LICENSE", raising=False)
@@ -191,63 +170,8 @@ def test_license_success_logs_do_not_include_license(
         monkeypatch.setenv("LITELLM_LICENSE", license_value)
     license_check: Final = LicenseCheck()
     monkeypatch.setenv("LITELLM_LICENSE", license_value)
-    with httpx.Client(
-        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"verify": premium}))
-    ) as client:
-        license_check.http_handler = HTTPHandler(client=client)
-        assert license_check.is_premium() is premium
+    assert license_check.is_premium() is False
     assert "License configured after refresh: True" in license_logs.text
-    assert f"License is premium={premium}" in license_logs.text
-    _assert_no_license_in_logs(license_logs, license_value)
-
-
-@pytest.mark.parametrize("status_code", [404, 401, 403, 500, 503])
-def test_license_http_error_logs_preserve_status_without_license(
-    license_logs: pytest.LogCaptureFixture,
-    status_code: int,
-) -> None:
-    license_value: Final = "test-only-private-license-marker"
-    license_check: Final = LicenseCheck()
-    with httpx.Client(
-        transport=httpx.MockTransport(lambda request: httpx.Response(status_code, text=license_value))
-    ) as client:
-        license_check.http_handler = HTTPHandler(client=client)
-        assert license_check._verify(license_value) is False
-    assert f"error_type=HTTPStatusError status_code={status_code}" in license_logs.text
-    _assert_no_license_in_logs(license_logs, license_value)
-
-
-@pytest.mark.parametrize("error_class", [httpx.ReadTimeout, httpx.ConnectError, ValueError])
-def test_license_exception_logs_omit_secret_message_and_traceback(
-    license_logs: pytest.LogCaptureFixture,
-    error_class: type[Exception],
-) -> None:
-    license_value: Final = "test-only-private-license-marker"
-    license_check: Final = LicenseCheck()
-
-    def fail(request: httpx.Request) -> httpx.Response:
-        try:
-            raise RuntimeError(license_value)
-        except RuntimeError as cause:
-            raise error_class(f"Failed verification: {request.url}") from cause
-
-    with httpx.Client(transport=httpx.MockTransport(fail)) as client:
-        license_check.http_handler = HTTPHandler(client=client)
-        assert license_check._verify(license_value) is False
-    assert f"error_type={error_class.__name__}" in license_logs.text
-    _assert_no_license_in_logs(license_logs, license_value)
-
-
-def test_license_malformed_response_does_not_log_echoed_license(
-    license_logs: pytest.LogCaptureFixture,
-) -> None:
-    license_value: Final = "test-only-private-license-marker"
-    license_check: Final = LicenseCheck()
-    with httpx.Client(
-        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"verify": license_value}))
-    ) as client:
-        license_check.http_handler = HTTPHandler(client=client)
-        assert license_check._verify(license_value) is False
     _assert_no_license_in_logs(license_logs, license_value)
 
 
