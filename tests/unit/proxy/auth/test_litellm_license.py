@@ -140,6 +140,51 @@ def test_is_premium_rejects_unsigned_license_without_remote_call(monkeypatch: py
     assert license_check.is_premium() is False
 
 
+def test_is_premium_denies_invalid_or_expired_licenses_without_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    import base64
+
+    public_key, valid_license = _signed_license("2999-01-01")
+    expired_public_key, expired_license = _signed_license("2000-01-01")
+    _, wrong_signer_license = _signed_license("2999-01-01")
+
+    raw_decoded = base64.b64decode(valid_license)
+    raw_msg, raw_sig = raw_decoded.split(b".", 1)
+    tampered_payload = base64.b64encode(raw_msg.replace(b"2999", b"3000") + b"." + raw_sig).decode()
+    tampered_sig = base64.b64encode(raw_msg + b"." + bytes([raw_sig[0] ^ 0xFF]) + raw_sig[1:]).decode()
+
+    # Valid signed license succeeds locally
+    monkeypatch.setenv("LITELLM_LICENSE", valid_license)
+    valid_check: Final = LicenseCheck()
+    valid_check.public_key = public_key
+    assert valid_check.is_premium() is True
+
+    # Expired license signed by the matching key must return plain False (not a truthy tuple) and deny premium
+    monkeypatch.setenv("LITELLM_LICENSE", expired_license)
+    expired_check: Final = LicenseCheck()
+    expired_check.public_key = expired_public_key
+    assert expired_check.verify_license_without_api_request(expired_public_key, expired_license) is False
+    assert expired_check.is_premium() is False
+
+    # Tampered payload, tampered signature, and wrong signer all deny premium
+    for bad_license in (tampered_payload, tampered_sig, wrong_signer_license):
+        monkeypatch.setenv("LITELLM_LICENSE", bad_license)
+        check = LicenseCheck()
+        check.public_key = public_key
+        assert check.is_premium() is False
+
+    # Missing license denies premium
+    monkeypatch.delenv("LITELLM_LICENSE", raising=False)
+    missing_license_check: Final = LicenseCheck()
+    missing_license_check.public_key = public_key
+    assert missing_license_check.is_premium() is False
+
+    # Missing public key denies premium
+    monkeypatch.setenv("LITELLM_LICENSE", valid_license)
+    missing_key_check: Final = LicenseCheck()
+    missing_key_check.public_key = None
+    assert missing_key_check.is_premium() is False
+
+
 @pytest.fixture
 def license_logs(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
     logger: Final = logging.getLogger("test.license_verification")

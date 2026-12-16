@@ -1,4 +1,4 @@
-use litellm_config::{Config, Environment};
+use litellm_config::Config;
 use litellm_license::{Entitlements, PublicKey, Verifier};
 use litellm_secret_value::SecretValue;
 
@@ -7,11 +7,7 @@ use crate::Resources;
 const LICENSE: &str = "LITELLM_LICENSE";
 
 /// Verifies the license once at boot against the bundled public key without making outbound requests.
-pub(crate) async fn build_license(
-    config: &Config,
-    _environment: &Environment,
-    resources: &Resources,
-) -> Entitlements {
+pub(crate) fn build_license(config: &Config, resources: &Resources) -> Entitlements {
     let verifier = Verifier::new(PublicKey::litellm());
     verify(&verifier, config, resources)
 }
@@ -56,40 +52,72 @@ fn verify_entitlements(
 mod tests {
     use std::sync::Arc;
 
+    use litellm_license::test_support::{license_with_max_users, public_key};
     use rstest::rstest;
 
     use super::*;
 
-    const UNSIGNED: &str = "unsigned-license";
+    const INVALID: &str = "unsigned-license";
 
     #[rstest]
-    #[case::no_license(None, None, Entitlements::Community)]
-    #[case::env_unsigned(Some(UNSIGNED), None, Entitlements::Community)]
-    #[case::config_unsigned(None, Some(UNSIGNED), Entitlements::Community)]
-    #[case::both_unsigned(Some(UNSIGNED), Some(UNSIGNED), Entitlements::Community)]
-    fn unsigned_licenses_stay_community_without_network_calls(
-        #[case] env_license: Option<&str>,
-        #[case] config_license: Option<&str>,
-        #[case] expected: Entitlements,
+    #[case::no_license(None, None, None)]
+    #[case::env_signed(Some(license_with_max_users("2999-01-01", 5)), None, Some(5))]
+    #[case::env_invalid(Some(INVALID.to_owned()), None, None)]
+    #[case::config_signed(None, Some(license_with_max_users("2999-01-01", 10)), Some(10))]
+    #[case::config_signed_over_env_invalid(
+        Some(INVALID.to_owned()),
+        Some(license_with_max_users("2999-01-01", 10)),
+        Some(10)
+    )]
+    #[case::env_signed_over_config_invalid(
+        Some(license_with_max_users("2999-01-01", 5)),
+        Some(INVALID.to_owned()),
+        Some(5)
+    )]
+    #[case::config_signed_wins_when_both_valid(
+        Some(license_with_max_users("2999-01-01", 5)),
+        Some(license_with_max_users("2999-01-01", 100)),
+        Some(100)
+    )]
+    #[case::both_invalid(Some(INVALID.to_owned()), Some(INVALID.to_owned()), None)]
+    fn the_config_license_wins_unless_only_the_env_license_is_enterprise(
+        #[case] env_license: Option<String>,
+        #[case] config_license: Option<String>,
+        #[case] expected_max_users: Option<i64>,
     ) {
-        let verifier = Verifier::new(PublicKey::litellm());
+        let verifier = Verifier::new(public_key());
 
-        let entitlements = verify_entitlements(&verifier, env_license, config_license);
+        let entitlements =
+            verify_entitlements(&verifier, env_license.as_deref(), config_license.as_deref());
 
-        assert_eq!(entitlements, expected);
+        assert_eq!(entitlements.is_enterprise(), expected_max_users.is_some());
+        assert_eq!(entitlements.max_users(), expected_max_users);
     }
 
     #[rstest]
-    fn the_environment_license_is_read_through_the_shared_resources() {
+    #[case::process_environment(false, None)]
+    #[case::config_replaces_the_process_environment(true, Some(42))]
+    fn the_environment_license_is_read_through_the_shared_resources(
+        #[case] override_in_config: bool,
+        #[case] expected_max_users: Option<i64>,
+    ) {
         crate::install_crypto_provider();
-        let verifier = Verifier::new(PublicKey::litellm());
-        let config = Config::from_yaml("model_list: []").unwrap();
+        let verifier = Verifier::new(public_key());
+        let signed = license_with_max_users("2999-01-01", 42);
+        let yaml = if override_in_config {
+            format!("model_list: []\nenvironment_variables:\n  LITELLM_LICENSE: {signed}\n")
+        } else {
+            "model_list: []".to_owned()
+        };
+        let config = Config::from_yaml(&yaml).unwrap();
         let resources = Resources::over(
             &config,
-            Arc::new(|name: &str| (name == LICENSE).then(|| UNSIGNED.to_owned())),
+            Arc::new(|name: &str| (name == LICENSE).then(|| INVALID.to_owned())),
         )
         .unwrap();
 
-        assert_eq!(verify(&verifier, &config, &resources), Entitlements::Community);
+        let entitlements = verify(&verifier, &config, &resources);
+        assert_eq!(entitlements.is_enterprise(), expected_max_users.is_some());
+        assert_eq!(entitlements.max_users(), expected_max_users);
     }
 }

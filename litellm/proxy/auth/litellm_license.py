@@ -5,7 +5,7 @@ import json
 import os
 from collections.abc import Mapping
 from datetime import datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 from pydantic import TypeAdapter
 from typing_extensions import TypedDict
@@ -14,7 +14,20 @@ from litellm._logging import verbose_proxy_logger
 from litellm.litellm_core_utils.core_helpers import as_str_mapping
 
 if TYPE_CHECKING:
+    from cryptography.hazmat.primitives.asymmetric.padding import AsymmetricPadding
+    from cryptography.hazmat.primitives.hashes import HashAlgorithm
+
     from litellm.proxy._types import EnterpriseLicenseData
+
+
+class _VerifyingKey(Protocol):
+    def verify(
+        self,
+        signature: bytes,
+        data: bytes,
+        padding: "AsymmetricPadding",
+        algorithm: "HashAlgorithm",
+    ) -> None: ...
 
 
 AUTO_ROUTER_LICENSE_FEATURE: Final = "auto_router"
@@ -50,13 +63,14 @@ class LicenseCheck:
         self.license_str = os.getenv("LITELLM_LICENSE", None)
         verbose_proxy_logger.debug("License configured: %s", self.license_str is not None)
         self._premium_check_logged = False
-        self.public_key = None
+        self.public_key: _VerifyingKey | None = None
         self.read_public_key()
         self.airgapped_license_data: EnterpriseLicenseData | None = None
 
     def read_public_key(self):
         try:
             from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 
             # current dir
             current_dir: Final = os.path.dirname(os.path.realpath(__file__))
@@ -65,7 +79,8 @@ class LicenseCheck:
             _path_to_public_key: Final = os.path.join(current_dir, "public_key.pem")
             if os.path.exists(_path_to_public_key):
                 with open(_path_to_public_key, "rb") as key_file:
-                    self.public_key = serialization.load_pem_public_key(key_file.read())
+                    loaded: Final = serialization.load_pem_public_key(key_file.read())
+                    self.public_key = loaded if isinstance(loaded, RSAPublicKey) else None
             else:
                 self.public_key = None
         except Exception as e:
@@ -135,14 +150,16 @@ class LicenseCheck:
         """
         How many auto-routers may claim each gated classifier or customization capability:
         unlimited (None) only when the signed license lists the auto_router feature or the
-        "*" wildcard that grants every feature, otherwise one per capability. A license verified
-        through the API carries no feature list, so it does not lift the limit either.
+        "*" wildcard that grants every feature, otherwise one per capability.
         """
         if self.grants_feature(AUTO_ROUTER_LICENSE_FEATURE):
             return None
         return 1
 
-    def verify_license_without_api_request(self, public_key, license_key):
+    def verify_license_without_api_request(self, public_key: _VerifyingKey | None, license_key: str) -> bool:
+        if public_key is None:
+            self.airgapped_license_data = None
+            return False
         try:
             from cryptography.hazmat.primitives import hashes
             from cryptography.hazmat.primitives.asymmetric import padding
@@ -176,7 +193,7 @@ class LicenseCheck:
             expiration_date: Final = datetime.strptime(_expiration_text(license_data["expiration_date"]), "%Y-%m-%d")
             if expiration_date < datetime.now():
                 self.airgapped_license_data = None
-                return False, "License has expired"
+                return False
 
             self.airgapped_license_data = EnterpriseLicenseData(**_LicenseFields(**license_data))
 

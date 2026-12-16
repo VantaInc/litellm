@@ -1,12 +1,10 @@
 use crate::{Feature, License};
 
-/// What the configured license lets this deployment do. `ServerVerified` is a key the license
-/// server vouched for, which carries no claims.
+/// What the configured signed license lets this deployment do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entitlements {
     Community,
     Signed(License),
-    ServerVerified,
 }
 
 impl Entitlements {
@@ -18,7 +16,7 @@ impl Entitlements {
     pub fn license(&self) -> Option<&License> {
         match self {
             Self::Signed(license) => Some(license),
-            Self::ServerVerified | Self::Community => None,
+            Self::Community => None,
         }
     }
 
@@ -61,7 +59,6 @@ mod tests {
 
     #[rstest]
     #[case::community(Entitlements::Community, false)]
-    #[case::server_verified(Entitlements::ServerVerified, true)]
     #[case::signed(signed(), true)]
     fn any_verified_license_is_enterprise(
         #[case] entitlements: Entitlements,
@@ -72,7 +69,6 @@ mod tests {
 
     #[rstest]
     #[case::community(Entitlements::Community, false)]
-    #[case::server_verified(Entitlements::ServerVerified, false)]
     #[case::signed(signed(), true)]
     fn only_signed_claims_grant_features(
         #[case] entitlements: Entitlements,
@@ -83,7 +79,6 @@ mod tests {
 
     #[rstest]
     #[case::community(Entitlements::Community, None, false, false)]
-    #[case::server_verified(Entitlements::ServerVerified, None, false, false)]
     #[case::signed(signed(), Some(10), true, true)]
     fn limits_come_from_signed_claims(
         #[case] entitlements: Entitlements,

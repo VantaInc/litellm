@@ -3058,6 +3058,21 @@ async def test_load_config_still_reports_an_invalid_config_license_as_configured
 
 
 @pytest.mark.asyncio
+async def test_load_config_denies_premium_when_both_env_and_config_licenses_are_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from litellm.proxy import proxy_server
+
+    private_key: Final = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    config_file: Final = _write_config(tmp_path / "stale_license.yaml", {"litellm_license": "not-a-valid-license"}, {})
+    _boot_proxy(monkeypatch, private_key.public_key(), env_license="also-not-a-valid-license")
+
+    await ProxyConfig().load_config(router=None, config_file_path=config_file)
+
+    assert proxy_server.premium_user is False
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "setting", ["vector_store_deny_by_default", "search_tool_deny_by_default", "claude_code_marketplace_auth_required"]
 )

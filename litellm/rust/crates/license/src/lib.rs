@@ -3,8 +3,8 @@ mod error;
 mod feature;
 mod license;
 mod signed;
-#[cfg(test)]
-mod test_support;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 mod verifier;
 
 pub use entitlements::Entitlements;

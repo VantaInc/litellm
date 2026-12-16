@@ -165,7 +165,7 @@ impl AppState {
             .unzip();
         let (auth_store, gateway_requests) = connected.unzip();
         let (gateway_requests, gateway_requests_flush) = gateway_requests.unzip();
-        let entitlements = Arc::new(build_license(config, environment, resources).await);
+        let entitlements = Arc::new(build_license(config, resources));
         let jwt_client = resources.core.pool.client(
             &host::auth::jwt_client_config(&resources.http),
             litellm_http::ClientVariant::NoRedirect,
