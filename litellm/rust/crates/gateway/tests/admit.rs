@@ -18,7 +18,6 @@ use axum::{
 };
 use litellm_config::{Config, Environment};
 use litellm_gateway::{StoredConfig, host::auth::AuthStore};
-use litellm_license::Entitlements;
 use litellm_model_catalog::{CostMap, IntegrityLimits};
 use litellm_repositories::StoredObjects;
 use rstest::rstest;

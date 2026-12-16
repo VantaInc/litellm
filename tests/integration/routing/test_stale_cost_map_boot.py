@@ -57,9 +57,12 @@ def test_config_deployment_dropped_by_stale_boot_cost_map_is_restored_after_relo
         with owned_proxy(
             gateway,
             tmp_path,
-            {**overrides, "LITELLM_MODEL_COST_MAP_URL": peer.url + "/model_prices.json"},
+            {
+                **overrides,
+                "LITELLM_LOCAL_MODEL_COST_MAP": "false",
+                "LITELLM_MODEL_COST_MAP_URL": peer.url + "/model_prices.json",
+            },
             config=config,
-            remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP",),
         ) as candidate:
             assert model not in tuple(entry["id"] for entry in candidate.get("/v1/models")["data"])
             fresh_map_published.set()

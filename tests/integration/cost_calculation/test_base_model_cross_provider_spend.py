@@ -102,13 +102,12 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Rig]:
             "CHATGPT_TOKEN_DIR": str(cv.login(directory)),
             "CHATGPT_API_BASE": wire.url,
             "LITELLM_MODEL_COST_MAP_URL": f"{wire.url}/_cost_map",
+            "LITELLM_LOCAL_MODEL_COST_MAP": "false",
             "MODEL_COST_MAP_MIN_MODEL_COUNT": "1",
             "MODEL_COST_MAP_MAX_SHRINK_RATIO": "0",
         }
         config: Final = cv.proxy_config(directory, probe=False)
-        with owned_proxy_process(
-            gateway, directory, overrides, config=config, remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP",)
-        ) as owned:
+        with owned_proxy_process(gateway, directory, overrides, config=config) as owned:
             yield _Rig(wire, owned)
 
 

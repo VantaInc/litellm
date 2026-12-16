@@ -63,9 +63,7 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Rig]:
     directory: Final = tmp_path_factory.mktemp("bridged-previous-response-id-rig")
     with gateway_from_environment() as gateway, wire_server(_respond) as wire:
         overrides: Final = {**cost_map_environment(gateway.upstream_url), "STORE_PROMPTS_IN_SPEND_LOGS": "true"}
-        with owned_proxy_process(
-            gateway, directory, overrides, remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP",)
-        ) as owned:
+        with owned_proxy_process(gateway, directory, overrides) as owned:
             yield _Rig(wire, owned)
 
 

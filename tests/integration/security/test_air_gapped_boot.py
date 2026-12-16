@@ -23,9 +23,10 @@ def test_proxy_becomes_ready_without_network(gateway: Gateway, tmp_path: Path) -
             "HTTP_PROXY": egress.url,
             "ALL_PROXY": egress.url,
             "NO_PROXY": "127.0.0.1,localhost",
+            "LITELLM_LOCAL_MODEL_COST_MAP": "false",
         }
         with owned_proxy(
-            gateway, tmp_path, no_network, remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP", "LITELLM_LICENSE")
+            gateway, tmp_path, no_network, remove_environment=("LITELLM_LICENSE",)
         ) as isolated:
             readiness: Final = isolated.request("GET", "/health/readiness")
             source: Final = isolated.get("/model/cost_map/source")

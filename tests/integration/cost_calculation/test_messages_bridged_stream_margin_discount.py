@@ -68,7 +68,6 @@ def proxies(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Mapping[str, O
                     directory,
                     overrides,
                     config=_config(directory, pricing),
-                    remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP",),
                 )
             )
 

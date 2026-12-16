@@ -182,8 +182,10 @@ def remote_beta_map_rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tu
         wire_server(lambda _: Reply(body=served_map)) as beta_map,
         safeguards_rig(
             tmp_path_factory.mktemp("databricks-remote-beta-map"),
-            environment=lambda _: {"LITELLM_ANTHROPIC_BETA_HEADERS_URL": f"{beta_map.url}/beta.json"},
-            remove_environment=("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS",),
+            environment=lambda _: {
+                "LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS": "false",
+                "LITELLM_ANTHROPIC_BETA_HEADERS_URL": f"{beta_map.url}/beta.json",
+            },
             classifier_model=OMITTED,
             extra_models=serving_endpoint_model,
         ) as rig,
