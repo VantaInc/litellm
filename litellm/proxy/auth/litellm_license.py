@@ -156,8 +156,8 @@ class LicenseCheck:
             return None
         return 1
 
-    def verify_license_without_api_request(self, public_key: _VerifyingKey | None, license_key: str) -> bool:
-        if public_key is None:
+    def verify_license_without_api_request(self, public_key: _VerifyingKey | None, license_key: str | None) -> bool:
+        if public_key is None or not license_key:
             self.airgapped_license_data = None
             return False
         try:
