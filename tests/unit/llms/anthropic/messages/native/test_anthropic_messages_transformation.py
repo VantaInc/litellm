@@ -657,7 +657,7 @@ def test_a_provider_without_a_beta_headers_row_forwards_beta_gated_fields_under_
 def test_a_first_party_messages_request_never_fetches_the_remote_beta_headers_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", "false")
     monkeypatch.setattr(anthropic_beta_headers_manager, "_BETA_HEADERS_CONFIG", None)
 
     with respx.mock(assert_all_called=False) as router:

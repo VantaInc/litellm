@@ -175,6 +175,7 @@ start_proxy() {
   local -a cost_map_env
   if [ "$suite" = cost ]; then
     cost_map_env=(
+      "LITELLM_LOCAL_MODEL_COST_MAP=false"
       "LITELLM_MODEL_COST_MAP_URL=$INTEGRATION_UPSTREAM_URL/_cost_map"
       "MODEL_COST_MAP_MIN_MODEL_COUNT=1"
       "MODEL_COST_MAP_MAX_SHRINK_RATIO=0"
@@ -198,7 +199,7 @@ start_proxy() {
     LITELLM_MODE=PRODUCTION STORE_MODEL_IN_DB=True LITELLM_ENABLE_MCP_STDIO=true "${cost_map_env[@]}" \
     AWS_EC2_METADATA_DISABLED=true DO_NOT_TRACK=1 COVERAGE_FILE="$coverage_data" \
     "${proxy_command[@]}" --config tests/integration/proxy_config.yaml \
-    --host 127.0.0.1 --port "$port" --num_workers 1 --telemetry False \
+    --host 127.0.0.1 --port "$port" --num_workers 1 \
     --use_prisma_db_push \
     > "$results/$log_name" 2>&1 &
   launched_pid=$!
