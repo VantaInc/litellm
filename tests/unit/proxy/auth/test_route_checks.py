@@ -217,33 +217,6 @@ def test_user_banner_read_open_to_non_admin_roles(role):
         LitellmUserRoles.INTERNAL_USER_VIEW_ONLY.value,
     ],
 )
-def test_latest_release_info_read_open_to_non_admin_roles(role):  # test-quality-ok: allowed path returns None, not raising is the observable
-    user_obj = LiteLLM_UserTable(
-        user_id="test_user",
-        user_email="test@example.com",
-        user_role=role,
-    )
-    valid_token = UserAPIKeyAuth(user_id="test_user", user_role=role)
-    request = MagicMock(spec=Request)
-    request.query_params = {}
-
-    RouteChecks.non_proxy_admin_allowed_routes_check(
-        user_obj=user_obj,
-        _user_role=role,
-        route="/get/latest_release_info",
-        request=request,
-        valid_token=valid_token,
-        request_data={},
-    )
-
-
-@pytest.mark.parametrize(
-    "role",
-    [
-        LitellmUserRoles.INTERNAL_USER.value,
-        LitellmUserRoles.INTERNAL_USER_VIEW_ONLY.value,
-    ],
-)
 def test_reference_exchange_rates_read_open_to_non_admin_roles(role: str) -> None:  # test-quality-ok: allowed path returns None, not raising is the observable
     RouteChecks.non_proxy_admin_allowed_routes_check(
         user_obj=LiteLLM_UserTable(user_id="test_user", user_email="test@example.com", user_role=role),
@@ -5486,36 +5459,6 @@ def test_user_info_route_forbidden() -> None:
             request_data={},
         )
     assert exc_info.value.status_code == 403
-
-
-@pytest.mark.parametrize(
-    "user_role",
-    [
-        LitellmUserRoles.INTERNAL_USER,
-        LitellmUserRoles.INTERNAL_USER_VIEW_ONLY,
-        LitellmUserRoles.PROXY_ADMIN_VIEW_ONLY,
-    ],
-)
-@pytest.mark.parametrize(
-    ("method", "route"), [("POST", "/telemetry/ui_events"), ("GET", "/telemetry/ui_events/enabled")]
-)
-def test_every_dashboard_role_can_send_telemetry_ui_events(
-    user_role: LitellmUserRoles, method: str, route: str
-) -> None:
-    request: Final = MagicMock(spec=Request)
-    request.method = method
-    request.query_params = {}
-    try:
-        RouteChecks.non_proxy_admin_allowed_routes_check(
-            user_obj=LiteLLM_UserTable(user_id="u", user_role=user_role.value),
-            _user_role=user_role,
-            route=route,
-            request=request,
-            valid_token=UserAPIKeyAuth(user_id="u", user_role=user_role),
-            request_data={},
-        )
-    except HTTPException as exc:
-        pytest.fail(f"{user_role.value} was denied {method} {route}: {exc.detail}")
 
 
 @pytest.mark.parametrize(

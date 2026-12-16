@@ -308,8 +308,10 @@ async def test_cold_workers_fetch_the_beta_map_only_for_filtered_safeguards_requ
         with owned_proxy_process(
             gateway,
             tmp_path,
-            {"LITELLM_ANTHROPIC_BETA_HEADERS_URL": f"{beta_map_wire.url}/beta.json"},
-            remove_environment=("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS",),
+            {
+                "LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS": "false",
+                "LITELLM_ANTHROPIC_BETA_HEADERS_URL": f"{beta_map_wire.url}/beta.json",
+            },
             config=path,
             workers=2,
         ) as owned:

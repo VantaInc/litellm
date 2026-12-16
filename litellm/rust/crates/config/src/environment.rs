@@ -34,7 +34,6 @@ pub struct Environment {
     pub litellm_otel_v2: Option<String>,
     pub use_ddtrace: Option<String>,
     pub litellm_lens_url: Option<String>,
-    pub litellm_telemetry_endpoint: Option<String>,
     pub litellm_max_streaming_duration_seconds: Option<String>,
     pub router_max_fallbacks: Option<String>,
     pub default_max_retries: Option<String>,
@@ -62,7 +61,7 @@ pub struct Environment {
     pub redis_transaction_buffer_max_len: Option<i64>,
     #[serde_as(as = "LaxInt")]
     pub redis_transaction_buffer_ttl_seconds: Option<i64>,
-    pub litellm_local_model_cost_map: Flag,
+    pub litellm_local_model_cost_map: Option<String>,
     pub litellm_offline_mode: Flag,
     #[serde_as(as = "UintOrUnset")]
     pub model_cost_map_min_model_count: Option<u64>,

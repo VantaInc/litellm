@@ -95,6 +95,7 @@ sqlx.workspace = true
 litellm-yaml.workspace = true
 serde_yaml_ng = "0.10.0"
 litellm-http = { workspace = true, features = ["test-support"] }
+litellm-license = { workspace = true, features = ["test-support"] }
 litellm-callbacks-prometheus = { workspace = true, features = ["test-support"] }
 rcgen = "0.14.10"
 rstest.workspace = true

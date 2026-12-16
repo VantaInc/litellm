@@ -101,9 +101,6 @@ spec:
             - name: CONFIG_FILE_PATH
               value: /app/config/config.yaml
             {{- end }}
-            {{- if .Values.billingMetrics.enabled }}
-            {{- include "litellm.billingMetricsEnv" . | nindent 12 }}
-            {{- end }}
           {{- include "litellm.envFrom" .Values.backend | nindent 10 }}
           {{- if or .Values.gateway.config.create .Values.backend.volumeMounts }}
           volumeMounts:

@@ -62,20 +62,6 @@ locals {
     { name = "OTEL_HEADERS", secret = var.otel_headers_secret, version = "latest" },
   ] : []
 
-  # Enterprise request metering, gated on billing_metrics_endpoint.
-  billing_metrics_enabled               = var.billing_metrics_endpoint != ""
-  billing_metrics_client_secret_enabled = local.billing_metrics_enabled && var.billing_metrics_client_secret != ""
-
-  billing_metrics_env_kv = local.billing_metrics_enabled ? [
-    { name = "LITELLM_BILLING_METRICS_ENDPOINT", value = var.billing_metrics_endpoint },
-    { name = "LITELLM_BILLING_METRICS_CLIENT_ID", value = var.billing_metrics_client_id },
-    { name = "LITELLM_BILLING_METRICS_TOKEN_URL", value = var.billing_metrics_token_url },
-  ] : []
-
-  billing_metrics_env_secrets = local.billing_metrics_client_secret_enabled ? [
-    { name = "LITELLM_BILLING_METRICS_CLIENT_SECRET", secret = google_secret_manager_secret.billing_metrics_client_secret[0].id, version = "latest" },
-  ] : []
-
   # Cloud Run v2 secret env vars use value_source.secret_key_ref pointing at a
   # secret resource ID. Shared between gateway and backend (the migrations
   # job has its own narrower env list — see migrations_env_secrets below).
@@ -173,14 +159,13 @@ locals {
     local.shared_env_kv,
     [for e in local.model_store_env_kv : e if !contains(concat(keys(var.gateway_extra_env), keys(var.gateway_extra_secrets)), e.name)],
     local.gateway_otel_env_kv,
-    local.billing_metrics_env_kv,
     local.gateway_extra_env_kv,
     local.proxy_config_env,
     local.metrics_env_kv,
     local.gateway_pool_env,
     local.collector_env_kv,
   )
-  gateway_env_secrets = concat(local.shared_env_secrets, local.otel_env_secrets, local.billing_metrics_env_secrets, local.gateway_extra_secret_kv)
+  gateway_env_secrets = concat(local.shared_env_secrets, local.otel_env_secrets, local.gateway_extra_secret_kv)
 
   collector_env_kv_all = concat(
     local.shared_env_kv,
@@ -473,7 +458,6 @@ resource "google_cloud_run_v2_service" "gateway" {
     google_secret_manager_secret_iam_member.license,
     google_secret_manager_secret_iam_member.extras,
     google_secret_manager_secret_iam_member.otel_headers,
-    google_secret_manager_secret_iam_member.billing_metrics_client_secret,
     google_secret_manager_secret_iam_member.metrics_run_monitoring,
     google_project_iam_member.runtime_metric_writer,
     google_storage_bucket_iam_member.proxy_config_runtime,
@@ -526,7 +510,7 @@ resource "google_cloud_run_v2_service" "backend" {
       }
 
       dynamic "env" {
-        for_each = concat(local.shared_env_kv, local.model_store_env_kv, local.backend_otel_env_kv, local.billing_metrics_env_kv, local.backend_extra_env_kv, local.proxy_config_env, local.metrics_env_kv)
+        for_each = concat(local.shared_env_kv, local.model_store_env_kv, local.backend_otel_env_kv, local.backend_extra_env_kv, local.proxy_config_env, local.metrics_env_kv)
         content {
           name  = env.value.name
           value = env.value.value
@@ -534,7 +518,7 @@ resource "google_cloud_run_v2_service" "backend" {
       }
 
       dynamic "env" {
-        for_each = concat(local.shared_env_secrets, local.backend_managed_env_secrets, local.otel_env_secrets, local.billing_metrics_env_secrets, local.backend_extra_secret_kv)
+        for_each = concat(local.shared_env_secrets, local.backend_managed_env_secrets, local.otel_env_secrets, local.backend_extra_secret_kv)
         content {
           name = env.value.name
           value_source {
@@ -594,7 +578,6 @@ resource "google_cloud_run_v2_service" "backend" {
     google_secret_manager_secret_iam_member.ui_password,
     google_secret_manager_secret_iam_member.extras,
     google_secret_manager_secret_iam_member.otel_headers,
-    google_secret_manager_secret_iam_member.billing_metrics_client_secret,
     google_storage_bucket_iam_member.proxy_config_runtime,
     google_sql_user.app,
     terraform_data.migration,

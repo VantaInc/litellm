@@ -38,7 +38,6 @@ function proxy({
     if (url.pathname === "/management/v1/users/me") return currentUser();
     if (url.pathname === "/health/readiness/details")
       return Response.json({ db: "connected", litellm_version: version });
-    if (url.pathname === "/get/latest_release_info") return Response.json(null);
     if (url.pathname === "/wrapped/summary" && url.searchParams.get("year") === "2026") return wrapped();
     throw new Error(`Unexpected request: ${url}`);
   });

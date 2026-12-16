@@ -32,8 +32,6 @@ import { sidebarProviderClassName, sidebarWidthStyle } from "@/components/shared
 import { cn } from "@/lib/cva.config";
 import { Page } from "@/components/shared/Page";
 import { CommandPaletteProvider } from "@/components/CommandPalette/CommandPaletteProvider";
-import { recordUiEvent } from "@/lib/telemetry/uiEvents";
-import TelemetryEnvBanner from "@/app/(dashboard)/telemetry/_components/TelemetryEnvBanner";
 import { GatewayLensNavigationProvider } from "@/components/lens/GatewayLensNavigation";
 import { WrappedProvider } from "@/components/Wrapped/Wrapped";
 import { useControlPlane } from "@/contexts/ControlPlaneContext";
@@ -164,7 +162,6 @@ const FRAMED_SEGMENTS: ReadonlyMap<string, keyof typeof PAGE_FRAME_CLASS_NAMES> 
   ["skills", "default"],
   ["tag-management", "fill"],
   ["teams", "fill"],
-  ["telemetry", "default"],
   ["tool-policies", "default"],
   ["ui-theme", "default"],
   ["usage", "default"],
@@ -244,9 +241,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const routeSegment = routeSegmentForPathname(pathname);
   const mode = useDashboardPluginMode(routeSegment, Boolean(controlPlane));
   const { nativeTitle, visibleContent } = useControlPlanePage(routeSegment, pathname, children);
-  useEffect(() => {
-    if (!controlPlane) void recordUiEvent({ page: routeSegment || "home", action: "view" });
-  }, [controlPlane, routeSegment]);
   const searchParams = useSearchParams();
   const navigationKey = `${pathname}?${searchParams.toString()}`;
   const [deploymentHealthHandle] = useState(createDeploymentHealthHandle);
@@ -319,7 +313,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                     : "min-h-0 min-w-0 flex-1 overflow-y-auto"
                 }
               >
-                {!controlPlane && <TelemetryEnvBanner />}
                 {pageFrame === undefined ? (
                   visibleContent
                 ) : (

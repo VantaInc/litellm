@@ -6,12 +6,14 @@ license.workspace = true
 repository.workspace = true
 description = "Verifies a LiteLLM license and says what it lets a deployment do"
 
+[features]
+test-support = ["dep:rand"]
+
 [dependencies]
-backon.workspace = true
 base64.workspace = true
 jiff = { version = "0.2.37", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 litellm-error.workspace = true
-litellm-http.workspace = true
+rand = { workspace = true, optional = true }
 rsa = { version = "0.9.10", features = ["sha2"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -22,8 +24,5 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-litellm-http = { workspace = true, features = ["test-support"] }
 rand.workspace = true
 rstest.workspace = true
-tokio.workspace = true
-wiremock.workspace = true

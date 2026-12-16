@@ -39,7 +39,8 @@ def client():
         GetBlogPosts._cached_posts = None
 
 
-def test_get_blog_posts_returns_response_shape(client):
+def test_get_blog_posts_returns_response_shape(client, monkeypatch):
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     GetBlogPosts._cached_posts = SAMPLE_POSTS
     GetBlogPosts._last_fetch_time = time.time()
     response = client.get("/public/litellm_blog_posts")
@@ -58,8 +59,9 @@ def test_get_blog_posts_returns_response_shape(client):
     }
 
 
-def test_get_blog_posts_returns_every_fetched_post(client):
+def test_get_blog_posts_returns_every_fetched_post(client, monkeypatch):
     """The parser owns the cap (BLOG_POSTS_MAX), so the endpoint passes every fetched post through."""
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     many_posts = tuple(
         BlogPost(title=f"Post {i}", description="desc", date="2026-01-01", url=f"https://www.litellm.ai/blog/{i}")
         for i in range(10)
@@ -87,7 +89,8 @@ def test_get_blog_posts_returns_local_backup_on_failure(client):
 
 
 @pytest.mark.asyncio
-async def test_blog_fetch_allows_concurrent_coroutine_progress() -> None:
+async def test_blog_fetch_allows_concurrent_coroutine_progress(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     progress: Final = asyncio.Event()
 
     async def fetch(*args: object, **kwargs: object) -> httpx.Response:
@@ -115,7 +118,8 @@ async def test_blog_fetch_allows_concurrent_coroutine_progress() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [httpx.ConnectTimeout("timeout"), "not xml", "<rss><channel /></rss>"])
-async def test_blog_fetch_failure_is_cached(failure: Exception | str) -> None:
+async def test_blog_fetch_failure_is_cached(monkeypatch: pytest.MonkeyPatch, failure: Exception | str) -> None:
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     with patch("litellm.llms.custom_httpx.http_handler.get_async_httpx_client") as client_factory:
         client_factory.return_value.get = AsyncMock(
             side_effect=failure if isinstance(failure, Exception) else None,
@@ -146,7 +150,8 @@ async def test_blog_fetch_failure_is_cached(failure: Exception | str) -> None:
 
 
 @pytest.mark.asyncio
-async def test_blog_fetch_success_is_cached() -> None:
+async def test_blog_fetch_success_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     rss: Final = (
         "<rss><channel><item><title>Async post</title><link>https://example.test/post</link></item></channel></rss>"
     )
@@ -171,7 +176,8 @@ async def test_blog_fetch_success_is_cached() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("expired", [False, True])
 @pytest.mark.parametrize("fails", [False, True])
-async def test_concurrent_blog_refresh_is_shared(expired: bool, fails: bool) -> None:
+async def test_concurrent_blog_refresh_is_shared(monkeypatch: pytest.MonkeyPatch, expired: bool, fails: bool) -> None:
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     started: Final = asyncio.Event()
     release: Final = asyncio.Event()
     rss: Final = (
@@ -206,7 +212,8 @@ async def test_concurrent_blog_refresh_is_shared(expired: bool, fails: bool) -> 
 
 
 @pytest.mark.asyncio
-async def test_cancelled_blog_refresh_does_not_wedge_waiters() -> None:
+async def test_cancelled_blog_refresh_does_not_wedge_waiters(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     started: Final = asyncio.Event()
     release: Final = asyncio.Event()
 

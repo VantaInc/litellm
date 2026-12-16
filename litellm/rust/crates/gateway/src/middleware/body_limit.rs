@@ -163,7 +163,10 @@ mod tests {
     use super::*;
 
     const MB: usize = 1024 * 1024;
-    const PREMIUM: Entitlements = Entitlements::ServerVerified;
+
+    fn premium() -> Entitlements {
+        litellm_license::test_support::signed_entitlements()
+    }
 
     fn limits(configured: Option<f64>) -> SizeLimits {
         SizeLimits::new(&Settings {
@@ -173,11 +176,11 @@ mod tests {
 
     #[rstest]
     #[case::community_ignores_the_setting(Some(1.0), Entitlements::Community, None)]
-    #[case::premium_applies_the_setting(Some(1.0), PREMIUM, Some(1.0))]
-    #[case::fractional_setting(Some(0.5), PREMIUM, Some(0.5))]
-    #[case::zero_means_no_limit(Some(0.0), PREMIUM, None)]
-    #[case::negative_means_no_limit(Some(-1.0), PREMIUM, None)]
-    #[case::unset(None, PREMIUM, None)]
+    #[case::premium_applies_the_setting(Some(1.0), premium(), Some(1.0))]
+    #[case::fractional_setting(Some(0.5), premium(), Some(0.5))]
+    #[case::zero_means_no_limit(Some(0.0), premium(), None)]
+    #[case::negative_means_no_limit(Some(-1.0), premium(), None)]
+    #[case::unset(None, premium(), None)]
     fn the_configured_limit_needs_a_premium_license(
         #[case] configured: Option<f64>,
         #[case] entitlements: Entitlements,
@@ -197,7 +200,7 @@ mod tests {
             )
             .layer(DefaultBodyLimit::disable())
             .layer(from_fn_with_state(Arc::new(limits(configured)), limit_body))
-            .layer(Extension(Arc::new(PREMIUM)))
+            .layer(Extension(Arc::new(premium())))
     }
 
     fn streamed(bytes: usize) -> Body {

@@ -115,8 +115,9 @@ def test_validate_blog_posts_empty():
     assert GetBlogPosts.validate_blog_posts(()) is False
 
 
-def test_get_blog_posts_success():
-    """Fetches from RSS on first call."""
+def test_get_blog_posts_success(monkeypatch):
+    """Fetches from RSS on first call when remote blog posts are opted in."""
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     mock_response = MagicMock()
     mock_response.text = SAMPLE_RSS
     mock_response.raise_for_status = MagicMock()
@@ -132,8 +133,9 @@ def test_get_blog_posts_success():
     assert posts[0].tags == ("anthropic", "day 0 support")
 
 
-def test_get_blog_posts_network_error_falls_back_to_local():
+def test_get_blog_posts_network_error_falls_back_to_local(monkeypatch):
     """Falls back to local backup on network error."""
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     with patch(
         "litellm.litellm_core_utils.get_blog_posts.httpx.get",
         side_effect=Exception("Network error"),
@@ -143,8 +145,9 @@ def test_get_blog_posts_network_error_falls_back_to_local():
     assert posts == GetBlogPosts.load_local_blog_posts()
 
 
-def test_get_blog_posts_invalid_xml_falls_back_to_local():
+def test_get_blog_posts_invalid_xml_falls_back_to_local(monkeypatch):
     """Falls back when remote returns invalid XML."""
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     mock_response = MagicMock()
     mock_response.text = "not valid xml"
     mock_response.raise_for_status = MagicMock()
@@ -158,8 +161,9 @@ def test_get_blog_posts_invalid_xml_falls_back_to_local():
     assert posts == GetBlogPosts.load_local_blog_posts()
 
 
-def test_get_blog_posts_ttl_cache_not_refetched():
+def test_get_blog_posts_ttl_cache_not_refetched(monkeypatch):
     """Within TTL window, does not re-fetch."""
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     GetBlogPosts._cached_posts = (CACHED_POST,)
     GetBlogPosts._last_fetch_time = time.time()
 
@@ -170,8 +174,9 @@ def test_get_blog_posts_ttl_cache_not_refetched():
     assert posts == (CACHED_POST,)
 
 
-def test_get_blog_posts_ttl_expired_refetches():
+def test_get_blog_posts_ttl_expired_refetches(monkeypatch):
     """After TTL window, re-fetches from remote."""
+    monkeypatch.setenv("LITELLM_LOCAL_BLOG_POSTS", "false")
     GetBlogPosts._cached_posts = (CACHED_POST,)
     GetBlogPosts._last_fetch_time = time.time() - 7200
 
@@ -189,9 +194,11 @@ def test_get_blog_posts_ttl_expired_refetches():
     assert len(posts) == 2
 
 
-@pytest.mark.parametrize("flag", ["LITELLM_LOCAL_BLOG_POSTS", "LITELLM_OFFLINE_MODE"])
+@pytest.mark.parametrize("flag", [None, "LITELLM_LOCAL_BLOG_POSTS", "LITELLM_OFFLINE_MODE"])
 def test_get_blog_posts_local_env_var_skips_remote(monkeypatch, flag):
-    monkeypatch.setenv(flag, "true")
+    monkeypatch.delenv("LITELLM_LOCAL_BLOG_POSTS", raising=False)
+    if flag is not None:
+        monkeypatch.setenv(flag, "true")
     with patch("litellm.litellm_core_utils.get_blog_posts.httpx.get") as mock_get:
         posts = get_blog_posts(url=litellm.blog_posts_url)
     mock_get.assert_not_called()

@@ -385,7 +385,11 @@ def _spend(request_id: str) -> float:
 
 
 def _proxy_environment(wire_url: str) -> dict[str, str]:
-    return {**_COST_MAP_LIMITS, "LITELLM_MODEL_COST_MAP_URL": f"{wire_url}/model_prices.json"}
+    return {
+        **_COST_MAP_LIMITS,
+        "LITELLM_LOCAL_MODEL_COST_MAP": "false",
+        "LITELLM_MODEL_COST_MAP_URL": f"{wire_url}/model_prices.json",
+    }
 
 
 def _assert_priced_across_a_reload(gateway: Gateway, tmp_path: Path, deployments: tuple[_Deployment, ...]) -> None:
@@ -397,7 +401,6 @@ def _assert_priced_across_a_reload(gateway: Gateway, tmp_path: Path, deployments
             tmp_path,
             _proxy_environment(wire.url),
             config=_config(tmp_path, deployments, wire.url),
-            remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP",),
         ) as proxy,
     ):
         before: Final = tuple(_charged_as_listed(proxy, deployment, 1.0) for deployment in deployments)
@@ -537,7 +540,6 @@ def test_price_data_reloads_under_custom_priced_traffic_keep_every_deployment_pr
             tmp_path,
             _proxy_environment(wire.url),
             config=_config(tmp_path, (geo, *storm), wire.url),
-            remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP",),
         ) as proxy,
         ThreadPoolExecutor(max_workers=8) as pool,
     ):
@@ -579,7 +581,6 @@ def _lifecycle_proxy(
         tmp_path,
         {**_proxy_environment(wire_url), **database},
         config=_config(tmp_path, deployments, wire_url, _LIFECYCLE_SETTINGS),
-        remove_environment=("LITELLM_LOCAL_MODEL_COST_MAP",),
     )
 
 

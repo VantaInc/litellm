@@ -136,7 +136,7 @@ def test_reload_model_cost_map_surfaces_the_blob_id_of_the_bytes_served_on_every
 
     _attach_litellm_config(mock_prisma)
     monkeypatch.setattr(ps, "prisma_client", mock_prisma)
-    monkeypatch.delenv("LITELLM_LOCAL_MODEL_COST_MAP", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "false")
     body = _ROOT_COST_MAP.read_bytes()
     expected = {"source_revision": _git_blob_id(body), "etag": _SERVED_ETAG}
     monkeypatch.setattr("litellm.add_known_models", lambda model_cost_map=None: None)

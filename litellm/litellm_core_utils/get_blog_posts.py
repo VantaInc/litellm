@@ -4,8 +4,8 @@ Pulls the latest LiteLLM blog posts from the docs RSS feed.
 Falls back to the bundled local backup on any failure.
 RSS URL is configured via litellm.blog_posts_url (or LITELLM_BLOG_POSTS_URL env var).
 
-Disable remote fetching entirely:
-    export LITELLM_LOCAL_BLOG_POSTS=True
+Uses the bundled local backup by default. Opt into remote fetching with:
+    export LITELLM_LOCAL_BLOG_POSTS=false
 """
 
 import asyncio
@@ -133,7 +133,7 @@ class GetBlogPosts:
         Uses the in-process cache if within BLOG_POSTS_TTL_SECONDS.
         Fetches from ``url`` otherwise, falling back to local backup on failure.
         """
-        if is_offline_mode() or os.getenv("LITELLM_LOCAL_BLOG_POSTS", "").lower() == "true":
+        if is_offline_mode() or os.getenv("LITELLM_LOCAL_BLOG_POSTS", "true").strip().lower() != "false":
             return cls.load_local_blog_posts()
 
         now: Final = time.time()
@@ -165,7 +165,7 @@ class GetBlogPosts:
 
     @classmethod
     async def aget_blog_posts(cls, url: str, fetch: Callable[[str], Awaitable[bytes]]) -> tuple[BlogPost, ...]:
-        if is_offline_mode() or os.getenv("LITELLM_LOCAL_BLOG_POSTS", "").lower() == "true":
+        if is_offline_mode() or os.getenv("LITELLM_LOCAL_BLOG_POSTS", "true").strip().lower() != "false":
             return cls.load_local_blog_posts()
 
         cached: Final = cls._cached_posts

@@ -12,8 +12,8 @@ Invariant: the Rust core holds the logic every host shares, and each host owns i
 
 A rule the Rust gateway would also need does not belong in this file.
 
-``LITELLM_LOCAL_MODEL_COST_MAP=True`` or offline mode turns the remote map off. The ``lite`` and ``litellm-proxy`` CLI
-entry points also serve the bundled map without fetching.
+The bundled local cost map is used by default; set ``LITELLM_LOCAL_MODEL_COST_MAP=false`` to opt into remote fetching
+(still disabled under offline mode). The ``lite`` and ``litellm-proxy`` CLI entry points always serve the bundled map.
 """
 
 import atexit
@@ -85,7 +85,7 @@ def _remote(url: str, use_http_settings: bool) -> CostMapSource | None:
     # Can't use get_secret_bool here: this runs during litellm.__init__ before litellm._key_management_settings is set
     return CostMapSource.remote(
         url,
-        local_only=os.getenv("LITELLM_LOCAL_MODEL_COST_MAP", "").lower() == "true",
+        local_only=os.getenv("LITELLM_LOCAL_MODEL_COST_MAP", "true").strip().lower() != "false",
         offline=is_offline_mode(),
         use_http_settings=use_http_settings,
     )
@@ -265,7 +265,7 @@ def get_model_cost_map_source_info() -> CostMapSourceInfo:
     Returns a dict with:
     - source: "local" or "remote"
     - url: the remote URL attempted (or None for local-only)
-    - is_env_forced: True if LITELLM_LOCAL_MODEL_COST_MAP=True forced local usage
+    - is_env_forced: True when local-only mode is active (default unless LITELLM_LOCAL_MODEL_COST_MAP=false)
     - fallback_reason: human-readable reason if remote failed and local was used
     - loaded_at: ISO 8601 time this process last loaded the map
     - source_revision: git blob id of the loaded file's bytes
@@ -495,8 +495,9 @@ def get_model_cost_map(
     """
     Public entry point — returns the model cost map dict.
 
-    1. If ``LITELLM_LOCAL_MODEL_COST_MAP`` is set or this is a ``lite`` /
-       ``litellm-proxy`` CLI process, uses the local backup only.
+    1. Uses the local backup by default (and always for ``lite`` /
+       ``litellm-proxy`` CLI processes). Set ``LITELLM_LOCAL_MODEL_COST_MAP=false``
+       to opt into remote fetching.
     2. Otherwise fetches from ``url`` once, retrying transient HTTP errors
        (429/5xx/transport) with Retry-After-aware backoff in a background
        thread, validates integrity, and falls back to the local backup on any

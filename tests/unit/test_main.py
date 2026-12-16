@@ -16172,3 +16172,19 @@ def test_a_mocked_completion_still_logs_only_the_read_timeout(
     message: Final = response.choices[0].message
     assert tuple(call.function.name for call in message.tool_calls or ()) == tool_names
     assert logging_obj.litellm_params["timeout"] == 10.0
+
+
+def test_budget_manager_makes_no_hosted_call_by_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from litellm.budget_manager import BudgetManager
+
+    monkeypatch.chdir(tmp_path)
+    called: Final[list[object]] = []
+    monkeypatch.setattr(litellm.module_level_client, "post", lambda *a, **kw: called.append((a, kw)))
+
+    manager: Final = BudgetManager(project_name="test-project")
+    assert manager.api_base == ""
+    assert called == []
+
+    with pytest.raises(ValueError, match="api_base is required"):
+        BudgetManager(project_name="test-project", client_type="hosted")
+    assert called == []

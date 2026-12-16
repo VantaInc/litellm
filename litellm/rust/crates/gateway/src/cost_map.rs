@@ -30,11 +30,11 @@ impl CostMapRefresh {
             .model_cost_map_url
             .clone()
             .unwrap_or_else(|| SecretValue::new(DEFAULT_REGISTRY_URL));
-        let Remote::At(url) = Remote::new(
-            url,
-            environment.litellm_local_model_cost_map.0,
-            environment.litellm_offline_mode.0,
-        ) else {
+        let local_only = !environment
+            .litellm_local_model_cost_map
+            .as_deref()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("false"));
+        let Remote::At(url) = Remote::new(url, local_only, environment.litellm_offline_mode.0) else {
             return Ok(None);
         };
         let limits = limits(environment)?;

@@ -240,16 +240,11 @@ describe("Artifacts page", () => {
     },
   );
 
-  it("opens the Artifacts feedback discussion in a new tab without sending the gateway URL", async () => {
+  it("does not render an external BerriAI feedback link", async () => {
     renderPage();
 
-    const feedback = await screen.findByRole("link", { name: "Share feedback" });
-    expect(feedback).toHaveAttribute(
-      "href",
-      "https://github.com/BerriAI/litellm/discussions/58344#discussion-11540951",
-    );
-    expect(feedback).toHaveAttribute("target", "_blank");
-    expect(feedback).toHaveAttribute("rel", "noreferrer");
+    await screen.findByRole("heading", { name: "Artifacts" });
+    expect(screen.queryByRole("link", { name: "Share feedback" })).not.toBeInTheDocument();
   });
 
   it("lists artifacts as links to the viewer page, with model-written titles as text and never as markup", async () => {

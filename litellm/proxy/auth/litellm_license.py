@@ -5,19 +5,29 @@ import json
 import os
 from collections.abc import Mapping
 from datetime import datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
-import httpx
 from pydantic import TypeAdapter
 from typing_extensions import TypedDict
 
 from litellm._logging import verbose_proxy_logger
-from litellm.constants import NON_LLM_CONNECTION_TIMEOUT
 from litellm.litellm_core_utils.core_helpers import as_str_mapping
-from litellm.llms.custom_httpx.http_handler import HTTPHandler
 
 if TYPE_CHECKING:
+    from cryptography.hazmat.primitives.asymmetric.padding import AsymmetricPadding
+    from cryptography.hazmat.primitives.hashes import HashAlgorithm
+
     from litellm.proxy._types import EnterpriseLicenseData
+
+
+class _VerifyingKey(Protocol):
+    def verify(
+        self,
+        signature: bytes,
+        data: bytes,
+        padding: "AsymmetricPadding",
+        algorithm: "HashAlgorithm",
+    ) -> None: ...
 
 
 AUTO_ROUTER_LICENSE_FEATURE: Final = "auto_router"
@@ -46,23 +56,21 @@ def _expiration_text(expiration_date: object) -> str:
 class LicenseCheck:
     """
     - Check if license in env
-    - Returns if license is valid
+    - Returns if license is valid via local signature verification
     """
-
-    base_url = "https://license.litellm.ai"
 
     def __init__(self) -> None:
         self.license_str = os.getenv("LITELLM_LICENSE", None)
         verbose_proxy_logger.debug("License configured: %s", self.license_str is not None)
-        self.http_handler = HTTPHandler(timeout=NON_LLM_CONNECTION_TIMEOUT)
         self._premium_check_logged = False
-        self.public_key = None
+        self.public_key: _VerifyingKey | None = None
         self.read_public_key()
         self.airgapped_license_data: EnterpriseLicenseData | None = None
 
     def read_public_key(self):
         try:
             from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 
             # current dir
             current_dir: Final = os.path.dirname(os.path.realpath(__file__))
@@ -71,57 +79,15 @@ class LicenseCheck:
             _path_to_public_key: Final = os.path.join(current_dir, "public_key.pem")
             if os.path.exists(_path_to_public_key):
                 with open(_path_to_public_key, "rb") as key_file:
-                    self.public_key = serialization.load_pem_public_key(key_file.read())
+                    loaded: Final = serialization.load_pem_public_key(key_file.read())
+                    self.public_key = loaded if isinstance(loaded, RSAPublicKey) else None
             else:
                 self.public_key = None
         except Exception as e:
             verbose_proxy_logger.error("Error reading public key: %s", e)
 
-    def _verify(self, license_str: str) -> bool:
-        verbose_proxy_logger.debug(
-            "litellm.proxy.auth.litellm_license.py::_verify - Checking license against %s/verify_license",
-            self.base_url,
-        )
-        url: Final = f"{self.base_url}/verify_license/{license_str}"
-
-        response: httpx.Response | None = None
-        try:  # don't impact user, if call fails
-            num_retries: Final = 3
-            for i in range(num_retries):
-                try:
-                    response = self.http_handler.get(url=url)
-                    if response is None:
-                        raise Exception("No response from license server")
-                    response.raise_for_status()
-                except httpx.HTTPStatusError:
-                    if i == num_retries - 1:
-                        raise
-
-            if response is None:
-                raise Exception("No response from license server")
-
-            premium: Final = _LICENSE_VERDICT.validate_python(response.json()["verify"])
-
-            assert isinstance(premium, bool)
-
-            verbose_proxy_logger.debug(
-                "litellm.proxy.auth.litellm_license.py::_verify - License is premium=%s", premium
-            )
-            return premium
-        except Exception as e:
-            verbose_proxy_logger.error(
-                "litellm.proxy.auth.litellm_license.py::_verify - Unable to verify license via api. "
-                "error_type=%s status_code=%s",
-                type(e).__name__,
-                e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None,
-            )
-            return False
-
     def is_premium(self) -> bool:
-        """
-        1. verify_license_without_api_request: checks if license was generate using private / public key pair
-        2. _verify: checks if license is valid calling litellm API. This is the old way we were generating/validating license
-        """
+        """Verify license offline using the bundled public key."""
         try:
             if not self._premium_check_logged:
                 verbose_proxy_logger.debug(
@@ -141,12 +107,10 @@ class LicenseCheck:
 
             if self.license_str is None:
                 return False
-            elif (
+            return (
                 self.verify_license_without_api_request(public_key=self.public_key, license_key=self.license_str)
                 is True
-            ) or self._verify(license_str=self.license_str) is True:
-                return True
-            return False
+            )
         except Exception:
             return False
 
@@ -186,14 +150,16 @@ class LicenseCheck:
         """
         How many auto-routers may claim each gated classifier or customization capability:
         unlimited (None) only when the signed license lists the auto_router feature or the
-        "*" wildcard that grants every feature, otherwise one per capability. A license verified
-        through the API carries no feature list, so it does not lift the limit either.
+        "*" wildcard that grants every feature, otherwise one per capability.
         """
         if self.grants_feature(AUTO_ROUTER_LICENSE_FEATURE):
             return None
         return 1
 
-    def verify_license_without_api_request(self, public_key, license_key):
+    def verify_license_without_api_request(self, public_key: _VerifyingKey | None, license_key: str | None) -> bool:
+        if public_key is None or not license_key:
+            self.airgapped_license_data = None
+            return False
         try:
             from cryptography.hazmat.primitives import hashes
             from cryptography.hazmat.primitives.asymmetric import padding
@@ -227,7 +193,7 @@ class LicenseCheck:
             expiration_date: Final = datetime.strptime(_expiration_text(license_data["expiration_date"]), "%Y-%m-%d")
             if expiration_date < datetime.now():
                 self.airgapped_license_data = None
-                return False, "License has expired"
+                return False
 
             self.airgapped_license_data = EnterpriseLicenseData(**_LicenseFields(**license_data))
 

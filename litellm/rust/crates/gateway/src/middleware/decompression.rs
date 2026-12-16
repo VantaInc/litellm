@@ -412,7 +412,7 @@ mod tests {
     use crate::middleware::body_limit;
 
     fn premium() -> Extension<Arc<Entitlements>> {
-        Extension(Arc::new(Entitlements::ServerVerified))
+        Extension(Arc::new(litellm_license::test_support::signed_entitlements()))
     }
 
     fn gzip(data: &[u8]) -> Vec<u8> {

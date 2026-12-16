@@ -93,7 +93,6 @@ import {
   isUserTeamAdminForAnyTeam,
   rolesAllowedToViewWriteScopedPages,
   rolesWithWriteAccess,
-  proxyAdminTierRoles,
 } from "../utils/roles";
 import { useGrantedApps } from "@/app/(dashboard)/apps/_components/useGrantedApps";
 import { useLensService } from "@/components/lens/useLensService";
@@ -550,13 +549,6 @@ const menuGroups: MenuGroup[] = [
             label: "shell.nav.items.uiTheme",
             icon: <Palette {...ICON} />,
             roles: all_admin_roles,
-          },
-          {
-            key: "telemetry",
-            page: "telemetry",
-            label: "shell.nav.items.telemetry",
-            icon: <Activity {...ICON} />,
-            roles: proxyAdminTierRoles,
           },
         ],
       },

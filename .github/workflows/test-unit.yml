@@ -572,7 +572,6 @@ jobs:
               tests/unit/repositories
               tests/unit/secret_managers
               tests/unit/skills/test_skills_main.py
-              tests/unit/telemetry tests/unit/proxy/telemetry
             python-version: "3.12"
             workers: 4
             reruns: 0
@@ -745,7 +744,6 @@ jobs:
               --ignore=tests/unit/proxy/middleware/test_request_size_limit_middleware.py
               tests/unit/proxy/pass_through_endpoints
               --ignore=tests/unit/proxy/pass_through_endpoints/test_llm_passthrough_endpoints.py
-              tests/unit/proxy/enterprise_billing
               tests/unit/proxy/types_utils
               tests/unit/proxy/logging_endpoints
               tests/unit/gateway

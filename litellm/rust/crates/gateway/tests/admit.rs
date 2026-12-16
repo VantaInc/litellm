@@ -18,7 +18,6 @@ use axum::{
 };
 use litellm_config::{Config, Environment};
 use litellm_gateway::{StoredConfig, host::auth::AuthStore};
-use litellm_license::Entitlements;
 use litellm_model_catalog::{CostMap, IntegrityLimits};
 use litellm_repositories::StoredObjects;
 use rstest::rstest;
@@ -454,7 +453,7 @@ async fn admit_answers_each_request_as_its_scenario_says(#[case] name: &str) {
     let state = match scenario.enterprise {
         false => state,
         true => litellm_gateway::AppState {
-            entitlements: Arc::new(Entitlements::ServerVerified),
+            entitlements: Arc::new(litellm_license::test_support::signed_entitlements()),
             ..state
         },
     };

@@ -25,7 +25,6 @@ from litellm.proxy.db.gateway_request_tracking import GatewayRequestAccumulator
 from litellm.proxy.middleware.billable_request_metrics_middleware import (
     BillableCategory,
     BillableRequestMetricsMiddleware,
-    _extract_model_id,
     classify_billable_request,
 )
 from litellm.proxy.middleware.in_flight_requests_middleware import (
@@ -35,15 +34,15 @@ from litellm.rust_bridge._rust import billable_route_passthrough_prefixes
 from litellm.types.proxy.gateway_requests import GatewayRequestCounts, GatewayRequestKey
 
 
-class FakeRecorder:
+class FakeSink:
     def __init__(self) -> None:
         self.calls: List[dict] = []
 
-    def record(self, *, category: BillableCategory, route: str, status_code: int, model_id: Optional[str]) -> None:
-        self.calls.append({"category": category, "route": route, "status_code": status_code, "model_id": model_id})
+    def record(self, *, category: BillableCategory, route: str, status_code: int) -> None:
+        self.calls.append({"category": category, "route": route, "status_code": status_code})
 
 
-def _make_app(recorder: Optional[FakeRecorder], status_code: int = 200, model_id: Optional[str] = None) -> Starlette:
+def _make_app(sink: Optional[FakeSink], status_code: int = 200, model_id: Optional[str] = None) -> Starlette:
     async def handler(request: Request) -> Response:
         headers = {"x-litellm-model-id": model_id} if model_id else {}
         return JSONResponse({}, status_code=status_code, headers=headers)
@@ -64,7 +63,7 @@ def _make_app(recorder: Optional[FakeRecorder], status_code: int = 200, model_id
         "/ui",
     ]
     app = Starlette(routes=[Route(p, handler, methods=["GET", "POST"]) for p in paths])
-    app.add_middleware(BillableRequestMetricsMiddleware, recorder=recorder)
+    app.add_middleware(BillableRequestMetricsMiddleware, sink=sink)
     return app
 
 
@@ -272,224 +271,69 @@ def test_rust_passthrough_prefixes_track_the_mapped_pass_through_routes():
     assert set(billable_route_passthrough_prefixes()) == expected
 
 
-# ── _extract_model_id ─────────────────────────────────────────────────────────
-
-
-def test_extract_model_id_present():
-    headers = [(b"content-type", b"application/json"), (b"x-litellm-model-id", b"deploy-123")]
-    assert _extract_model_id(headers) == "deploy-123"
-
-
-def test_extract_model_id_case_insensitive():
-    assert _extract_model_id([(b"X-LiteLLM-Model-Id", b"deploy-9")]) == "deploy-9"
-
-
-def test_extract_model_id_absent():
-    assert _extract_model_id([(b"content-type", b"application/json")]) is None
-
-
 # ── Middleware recording behaviour ────────────────────────────────────────────
 
 
-def test_records_once_on_2xx_llm_with_model_id():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder, status_code=200, model_id="deploy-7")).post("/v1/chat/completions")
-    assert recorder.calls == [
-        {"category": BillableCategory.LLM, "route": "/chat/completions", "status_code": 200, "model_id": "deploy-7"}
-    ]
-
-
 def test_records_mcp_category():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder)).post("/github/mcp")
-    assert len(recorder.calls) == 1 and recorder.calls[0]["category"] == BillableCategory.MCP
+    sink = FakeSink()
+    TestClient(_make_app(sink)).post("/github/mcp")
+    assert len(sink.calls) == 1 and sink.calls[0]["category"] == BillableCategory.MCP
 
 
 def test_records_a2a_category():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder)).post("/a2a/agent-1/message/send")
-    assert len(recorder.calls) == 1 and recorder.calls[0]["category"] == BillableCategory.A2A
+    sink = FakeSink()
+    TestClient(_make_app(sink)).post("/a2a/agent-1/message/send")
+    assert len(sink.calls) == 1 and sink.calls[0]["category"] == BillableCategory.A2A
 
 
 def test_does_not_record_mcp_management_read():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder)).get("/v1/mcp/tools")
-    assert recorder.calls == []
+    sink = FakeSink()
+    TestClient(_make_app(sink)).get("/v1/mcp/tools")
+    assert sink.calls == []
 
 
 def test_does_not_record_mcp_management_write():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder)).post("/v1/mcp/server")
-    assert recorder.calls == []
+    sink = FakeSink()
+    TestClient(_make_app(sink)).post("/v1/mcp/server")
+    assert sink.calls == []
 
 
 def test_does_not_record_a2a_discovery():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder)).post("/v1/a2a/discover")
-    assert recorder.calls == []
-
-
-def test_does_not_record_on_4xx():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder, status_code=404)).post("/v1/chat/completions")
-    assert recorder.calls == []
-
-
-def test_does_not_record_on_5xx():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder, status_code=503)).post("/v1/chat/completions")
-    assert recorder.calls == []
+    sink = FakeSink()
+    TestClient(_make_app(sink)).post("/v1/a2a/discover")
+    assert sink.calls == []
 
 
 def test_does_not_record_non_billable_path():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder, status_code=200)).get("/health")
-    assert recorder.calls == []
-
-
-def test_no_model_id_when_header_absent():
-    recorder = FakeRecorder()
-    TestClient(_make_app(recorder, status_code=200, model_id=None)).post("/github/mcp")
-    assert recorder.calls[0]["model_id"] is None
-
-
-def test_passthrough_when_recorder_is_none():
-    """Non-enterprise: middleware records nothing and does not break the response."""
-    response = TestClient(_make_app(None, status_code=200)).post("/v1/chat/completions")
-    assert response.status_code == 200
-
-
-def test_record_raising_does_not_fail_the_request():
-    """A broken exporter must never surface to the client: the response was
-    already served when record() runs, so exceptions are swallowed and logged."""
-
-    class ExplodingRecorder:
-        def record(self, *, category, route, status_code, model_id):
-            raise RuntimeError("exporter down")
-
-    app = _make_app(None, status_code=200)
-    app.user_middleware.clear()
-    app.add_middleware(BillableRequestMetricsMiddleware, recorder=ExplodingRecorder())
-    response = TestClient(app).post("/v1/chat/completions")
-    assert response.status_code == 200
+    sink = FakeSink()
+    TestClient(_make_app(sink, status_code=200)).get("/health")
+    assert sink.calls == []
 
 
 def test_non_http_scope_is_ignored():
-    recorder = FakeRecorder()
+    sink = FakeSink()
 
     class _Inner:
         async def __call__(self, scope, receive, send):
             return None
 
-    mw = BillableRequestMetricsMiddleware(_Inner(), recorder=recorder)
+    mw = BillableRequestMetricsMiddleware(_Inner(), sink=sink)
     asyncio.run(mw({"type": "lifespan"}, None, None))  # type: ignore[arg-type]
-    assert recorder.calls == []
-
-
-# ── lazy recorder factory ─────────────────────────────────────────────────────
-
-
-def test_recorder_factory_not_called_at_init():
-    """The factory must run on the first request, not at middleware construction:
-    building at import time captured recorder=None before the YAML config's
-    environment_variables loaded the license and cert env vars."""
-    calls = []
-
-    def factory():
-        calls.append(1)
-        return FakeRecorder()
-
-    class _Inner:
-        async def __call__(self, scope, receive, send):
-            return None
-
-    BillableRequestMetricsMiddleware(_Inner(), recorder_factory=factory)
-    assert calls == []
-
-
-def test_recorder_factory_resolved_once_on_first_request():
-    recorder = FakeRecorder()
-    calls = []
-
-    def factory():
-        calls.append(1)
-        return recorder
-
-    client = TestClient(_make_app_with_factory(factory, status_code=200))
-    client.post("/v1/chat/completions")
-    client.post("/v1/chat/completions")
-    assert calls == [1]
-    assert len(recorder.calls) == 2
-
-
-def test_recorder_factory_returning_none_is_cached():
-    calls = []
-
-    def factory():
-        calls.append(1)
-        return None
-
-    client = TestClient(_make_app_with_factory(factory, status_code=200))
-    assert client.post("/v1/chat/completions").status_code == 200
-    assert client.post("/v1/chat/completions").status_code == 200
-    assert calls == [1]
-
-
-def test_recorder_factory_resolved_once_under_concurrency():
-    """Concurrent first requests must not each build a recorder: every extra
-    build leaks a MeterProvider and its background exporter thread."""
-    calls = []
-    release = threading.Event()
-
-    def slow_factory():
-        calls.append(1)
-        release.wait(timeout=2)
-        return FakeRecorder()
-
-    class _Inner:
-        async def __call__(self, scope, receive, send):
-            return None
-
-    mw = BillableRequestMetricsMiddleware(_Inner(), recorder_factory=slow_factory)
-    threads = [threading.Thread(target=mw._resolve_recorder) for _ in range(8)]
-    for t in threads:
-        t.start()
-    release.set()
-    for t in threads:
-        t.join(timeout=5)
-    assert calls == [1]
-
-
-def _make_app_with_factory(factory, status_code: int) -> Starlette:
-    async def handler(request: Request) -> Response:
-        return JSONResponse({}, status_code=status_code)
-
-    app = Starlette(routes=[Route("/v1/chat/completions", handler, methods=["POST"])])
-    app.add_middleware(BillableRequestMetricsMiddleware, recorder_factory=factory)
-    return app
-
-
-# ── Shutdown ordering ───────────────────────────────────────────────────────
+    assert sink.calls == []
 
 
 def test_record_runs_before_request_leaves_the_in_flight_tracker():
-    """
-    The count is recorded after the inner app returns. If this middleware sat
-    outside InFlightRequestsMiddleware, a request could be seen as drained while
-    its record() had not run, letting proxy_shutdown_event flush and stop the
-    exporter underneath it. Nested inside, the in-flight count still covers it.
-    """
     observed: List[int] = []
 
-    class _CountingRecorder:
-        def record(self, *, category: BillableCategory, route: str, status_code: int, model_id: Optional[str]) -> None:
+    class _CountingSink:
+        def record(self, *, category: BillableCategory, route: str, status_code: int) -> None:
             observed.append(InFlightRequestsMiddleware.get_count())
 
     async def inner(scope, receive, send) -> None:
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b"{}"})
 
-    stack = InFlightRequestsMiddleware(BillableRequestMetricsMiddleware(inner, recorder=_CountingRecorder()))
+    stack = InFlightRequestsMiddleware(BillableRequestMetricsMiddleware(inner, sink=_CountingSink()))
     assert TestClient(stack).post("/v1/chat/completions").status_code == 200
 
     assert observed == [1]
@@ -508,43 +352,28 @@ def test_billable_middleware_is_registered_inside_the_in_flight_tracker():
 # ── gateway request sink (SGR) ────────────────────────────────────────────────
 
 
-class FakeSink:
-    def __init__(self) -> None:
-        self.calls: List[dict] = []
-
-    def record(self, *, category: BillableCategory, route: str, status_code: int) -> None:
-        self.calls.append({"category": category, "route": route, "status_code": status_code})
-
-
 def _make_sink_app(
-    recorder: Optional[FakeRecorder],
     sink: Optional[FakeSink],
     status_code: int = 200,
     model_id: Optional[str] = None,
 ) -> Starlette:
     app = _make_app(None, status_code=status_code, model_id=model_id)
     app.user_middleware.clear()
-    app.add_middleware(BillableRequestMetricsMiddleware, recorder=recorder, sink=sink)
+    app.add_middleware(BillableRequestMetricsMiddleware, sink=sink)
     return app
 
 
 def test_sink_records_on_2xx():
     sink = FakeSink()
-    TestClient(_make_sink_app(None, sink, status_code=200, model_id="m-1")).post("/v1/chat/completions")
+    TestClient(_make_sink_app(sink, status_code=200, model_id="m-1")).post("/v1/chat/completions")
     assert sink.calls == [{"category": BillableCategory.LLM, "route": "/chat/completions", "status_code": 200}]
 
 
 def test_varying_model_ids_fold_into_a_single_persisted_key():
-    """
-    The deployment that served a request reaches the middleware as the
-    x-litellm-model-id header, and a caller has some say in which deployment
-    that is. The SGR key is persisted, so it must not carry that dimension: a
-    caller who could vary it could mint an unbounded number of table rows.
-    """
     frozen_now: Final = datetime(2026, 3, 14, 12, 0, tzinfo=timezone.utc)
     accumulator = GatewayRequestAccumulator(clock=lambda: frozen_now)
     for model_id in ("deploy-1", "deploy-2", "deploy-3"):
-        client = TestClient(_make_sink_app(None, accumulator, status_code=200, model_id=model_id))
+        client = TestClient(_make_sink_app(accumulator, status_code=200, model_id=model_id))
         client.post("/v1/chat/completions")
 
     snapshot: Final = accumulator.drain()
@@ -556,52 +385,32 @@ def test_varying_model_ids_fold_into_a_single_persisted_key():
 
 
 @pytest.mark.parametrize("status_code", [400, 429, 500, 503])
-def test_sink_records_failures_that_billing_ignores(status_code: int):
-    """SGR needs failed_requests, so the sink sees non-2xx. Billing must not."""
-    sink, recorder = FakeSink(), FakeRecorder()
-    TestClient(_make_sink_app(recorder, sink, status_code=status_code)).post("/v1/chat/completions")
-    assert [call["status_code"] for call in sink.calls] == [status_code]
-    assert recorder.calls == []
-
-
-def test_sink_runs_when_billing_recorder_is_absent():
-    """The OSS case. Billing is license-gated; the SGR dashboard is not, so an
-    absent recorder must not switch off the sink."""
+def test_sink_records_failures(status_code: int):
     sink = FakeSink()
-    TestClient(_make_sink_app(None, sink, status_code=200)).post("/v1/chat/completions")
-    assert len(sink.calls) == 1
-
-
-def test_billing_recorder_still_2xx_only_when_sink_present():
-    sink, recorder = FakeSink(), FakeRecorder()
-    client = TestClient(_make_sink_app(recorder, sink, status_code=200))
-    client.post("/v1/chat/completions")
-    assert len(recorder.calls) == 1
-    assert len(sink.calls) == 1
+    TestClient(_make_sink_app(sink, status_code=status_code)).post("/v1/chat/completions")
+    assert [call["status_code"] for call in sink.calls] == [status_code]
 
 
 def test_sink_ignores_non_billable_paths():
     sink = FakeSink()
-    TestClient(_make_sink_app(None, sink, status_code=200)).post("/health")
+    TestClient(_make_sink_app(sink, status_code=200)).post("/health")
     assert sink.calls == []
 
 
-def test_sink_raising_does_not_fail_the_request_or_block_billing():
+def test_sink_raising_does_not_fail_the_request():
     class ExplodingSink:
         def record(self, *, category, route, status_code):
             raise RuntimeError("db gone")
 
-    recorder = FakeRecorder()
     app = _make_app(None, status_code=200)
     app.user_middleware.clear()
-    app.add_middleware(BillableRequestMetricsMiddleware, recorder=recorder, sink=ExplodingSink())
+    app.add_middleware(BillableRequestMetricsMiddleware, sink=ExplodingSink())
     response = TestClient(app).post("/v1/chat/completions")
     assert response.status_code == 200
-    assert len(recorder.calls) == 1
 
 
-def test_passthrough_only_when_both_recorder_and_sink_are_none():
-    response = TestClient(_make_sink_app(None, None, status_code=200)).post("/v1/chat/completions")
+def test_passthrough_when_sink_is_none():
+    response = TestClient(_make_sink_app(None, status_code=200)).post("/v1/chat/completions")
     assert response.status_code == 200
 
 
@@ -632,3 +441,26 @@ def test_sink_factory_resolved_once_across_requests():
     client.post("/v1/chat/completions")
     assert calls == [1]
     assert len(sink.calls) == 2
+
+
+def test_sink_factory_resolved_once_under_concurrency():
+    calls = []
+    release = threading.Event()
+
+    def slow_factory():
+        calls.append(1)
+        release.wait(timeout=2)
+        return FakeSink()
+
+    class _Inner:
+        async def __call__(self, scope, receive, send):
+            return None
+
+    mw = BillableRequestMetricsMiddleware(_Inner(), sink_factory=slow_factory)
+    threads = [threading.Thread(target=mw._resolve_sink) for _ in range(8)]
+    for t in threads:
+        t.start()
+    release.set()
+    for t in threads:
+        t.join(timeout=5)
+    assert calls == [1]

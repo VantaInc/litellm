@@ -4783,11 +4783,9 @@ dependencies = [
 name = "litellm-license"
 version = "0.1.0"
 dependencies = [
- "backon",
  "base64 0.22.1",
  "jiff",
  "litellm-error",
- "litellm-http",
  "rand 0.8.7",
  "rsa",
  "rstest",
@@ -4797,9 +4795,7 @@ dependencies = [
  "sha2 0.10.9",
  "strum",
  "thiserror 2.0.21",
- "tokio",
  "tracing",
- "wiremock",
 ]
 
 [[package]]

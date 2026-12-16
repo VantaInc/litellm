@@ -136,7 +136,7 @@ mod tests {
     use super::*;
 
     fn premium() -> Arc<Entitlements> {
-        Arc::new(Entitlements::ServerVerified)
+        Arc::new(litellm_license::test_support::signed_entitlements())
     }
 
     fn app(max_request_size_mb: f64) -> Router {

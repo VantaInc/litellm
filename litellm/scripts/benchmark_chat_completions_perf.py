@@ -263,7 +263,6 @@ def start_proxy_process(
     ]
     env = {
         **os.environ,
-        "LITELLM_TELEMETRY": "False",
         "PYTHONUNBUFFERED": "1",
     }
     log_file = log_path.open("w", encoding="utf-8")

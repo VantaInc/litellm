@@ -45,8 +45,6 @@ vi.mock("next/font/google", () => ({
   Barlow_Condensed: () => ({ variable: "catalog-display-font" }),
 }));
 
-vi.mock("@/lib/telemetry/uiEvents", () => ({ recordUiEvent: vi.fn() }));
-
 vi.mock("@/app/(dashboard)/hooks/uiSettings/useUISettings", () => ({ useUISettings: uiSettings }));
 
 vi.mock("@/components/networking", async (importOriginal) => {

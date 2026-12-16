@@ -9412,7 +9412,6 @@
         "lensSettings": "Lens Settings",
         "costTracking": "Cost Tracking",
         "uiTheme": "UI Theme",
-        "telemetry": "Telemetry",
         "customers": "$t(customerPortal.entities.organizations)"
       },
       "homeLink": "LiteLLM home"
@@ -9455,7 +9454,6 @@
       "prompts": "Manage and version prompt templates",
       "skills": "Register and share reusable agent skills in the Skills Hub",
       "routerSettings": "Configure routing and load balancing settings",
-      "telemetry": "Choose which anonymous usage telemetry this proxy collects and see the last report",
       "loggingAndAlerts": "Set up logging and alert configurations",
       "adminPanel": "Access admin panel and settings"
     },
@@ -9763,13 +9761,6 @@
     "agentControlPlane": {
       "plugin": "Plugin",
       "configure": "Configure the plugin URL in settings"
-    },
-    "telemetryEnvNotice": {
-      "vetoed": "Telemetry is turned off by an environment variable",
-      "set": "Telemetry environment variables are set",
-      "setOnProxy": "Set on this proxy: {{variables}}.",
-      "readOnly": "These override the settings on this page, which are read-only until they are removed.",
-      "editable": "The groups below can still be changed here."
     },
     "deprecationBanner": {
       "title": "{{featureName}} is deprecated",
@@ -11447,7 +11438,7 @@
         "title": "Agent Builder",
         "saveAgent": "Save Agent",
         "subtitle": "Build Agents that pass your compliance requirements.",
-        "experimentalNotice": "Agent Builder is experimental and may change or be removed without notice. We’d love your feedback—email us at <email>product@berri.ai</email>.",
+        "experimentalNotice": "Agent Builder is experimental and may change or be removed without notice.",
         "agents": "Agents",
         "addAgent": "Add agent",
         "newAgent": "New agent",
@@ -17693,101 +17684,6 @@
       "notFinal": "not final",
       "pending": "pending",
       "toggleDays": "Show daily rows for {{provider}}"
-    }
-  },
-  "telemetry": {
-    "destinationText": {
-      "every": "every {{seconds}} s",
-      "http": "One JSON report per worker {{every}} and on shutdown, by HTTP POST to LITELLM_TELEMETRY_ENDPOINT. A failed send is retried next window",
-      "localTable_one": "One report per worker {{every}} and on shutdown, stored in this proxy's LiteLLM_TelemetryReport table for {{count}} days. Nothing leaves the proxy. Admins can export from GET /telemetry/reports",
-      "localTable_other": "One report per worker {{every}} and on shutdown, stored in this proxy's LiteLLM_TelemetryReport table for {{count}} days. Nothing leaves the proxy. Admins can export from GET /telemetry/reports",
-      "none": "No destination is chosen, so nothing is recorded"
-    },
-    "destination": {
-      "localTable": "Local table (LiteLLM_TelemetryReport in this proxy's database)",
-      "http": "HTTP (POST to LITELLM_TELEMETRY_ENDPOINT)",
-      "title": "Destination",
-      "missing": "Telemetry is on but no destination is chosen, so nothing is recorded",
-      "setByEnvironment": "Set by LITELLM_TELEMETRY_DESTINATION"
-    },
-    "groupList": {
-      "slicesBy": "Slices by: ",
-      "counts": "Counts",
-      "sends": "Sends",
-      "helpsCatch": "Helps catch: "
-    },
-    "switch": {
-      "label": "Telemetry",
-      "on": "On",
-      "off": "Off"
-    },
-    "report": {
-      "sampleTitle": "Sample report",
-      "lastTitle": "Last report sent from this worker",
-      "sampleDescription": "Made-up traffic through the real filter, with the groups that are on (all groups while telemetry is off)",
-      "lastDescription": "Exactly what this worker last sent or stored"
-    },
-    "page": {
-      "loading": "Loading telemetry settings...",
-      "loadFailed": "Could not load telemetry settings: ",
-      "title": "Telemetry",
-      "description": "Choose what privacy-safe, aggregated usage data this proxy shares",
-      "tabs": {
-        "proxy": "Proxy requests",
-        "ui": "Admin UI"
-      },
-      "uiNote": "Sent only while Page navigation is on, to this proxy at POST /telemetry/ui_events, and counted into the same report as proxy traffic"
-    },
-    "howSent": {
-      "title": "How and when it is sent",
-      "changesApply": "Changes apply from the next window",
-      "offByDefault": "Off by default. Each switch adds aggregated counts, never prompts, responses, keys, ids or header values. LITELLM_TELEMETRY_DISABLED=true turns everything off"
-    },
-    "enterpriseDialog": {
-      "premiumTitle": "Contact your enterprise representative",
-      "title": "Telemetry is an enterprise-only feature",
-      "premiumDescription": "Telemetry can't be turned on from this page. Reach out to your LiteLLM enterprise representative to turn it on for this proxy.",
-      "description": "Telemetry is only available on LiteLLM Enterprise, and this proxy isn't on an enterprise license."
-    },
-    "groups": {
-      "heartbeat": {
-        "title": "Heartbeat",
-        "counts": "Random instance id, LiteLLM version, report window, which groups are on",
-        "helps": "Which versions are running"
-      },
-      "requestSuccess": {
-        "title": "Request success",
-        "slices": "endpoint, LiteLLM status, provider status, stream, handled by Rust, LiteLLM cache hit",
-        "counts": "requests, provider attempts, latency to headers and to first byte",
-        "helps": "Error-rate and latency regressions, Rust vs Python"
-      },
-      "tokenInfo": {
-        "title": "Token info",
-        "slices": "provider prompt-cache hit",
-        "counts": "input, output and cache-read token sums",
-        "helps": "Broken prompt caching or token counting"
-      },
-      "requestTaxonomy": {
-        "title": "Request taxonomy",
-        "slices": "provider, salted deployment hash",
-        "counts": "one row per provider attempt with its status",
-        "helps": "Which provider is failing, retries and fallbacks"
-      },
-      "eventDetails": {
-        "title": "Event details",
-        "counts": "message block counts and types, allowlisted header names (no values), provider time to first token",
-        "helps": "Which request shapes and clients fail"
-      },
-      "instanceConfiguration": {
-        "title": "Instance configuration",
-        "counts": "names of allowlisted config keys that are set (no values)",
-        "helps": "Which features an upgrade must keep working"
-      },
-      "pageNavigation": {
-        "title": "Page navigation",
-        "counts": "Admin UI page views and tab switches by route name (no ids or typed text)",
-        "helps": "Which pages and tabs get used"
-      }
     }
   },
   "promptCacheUsage": {

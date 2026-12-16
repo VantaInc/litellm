@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from integration._support.client import Gateway, eventually, object_value
+from integration._support.client import Gateway, object_value
 from integration._support.forward_proxy import refusing_forward_proxy
 from integration._support.process import owned_proxy
 from pydantic import JsonValue
@@ -26,19 +26,26 @@ _SELF_INITIATED_HOSTS: Final = frozenset(
         "autorouter.offline-mode.example:443",
         "blog.offline-mode.example:443",
         "raw.githubusercontent.com:443",
-        "docs.litellm.ai:443",
         "api.pwnedpasswords.com:443",
         "huggingface.co:443",
     }
 )
-_PER_FEATURE_FLAGS: Final = (
-    "LITELLM_OFFLINE_MODE",
+_NON_CATALOG_HOSTS: Final = frozenset(
+    {
+        "api.pwnedpasswords.com:443",
+        "huggingface.co:443",
+    }
+)
+_LOCAL_CATALOG_FLAGS: Final = (
     "LITELLM_LOCAL_MODEL_COST_MAP",
     "LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS",
     "LITELLM_LOCAL_AUTOROUTER_PRESETS",
     "LITELLM_LOCAL_POLICY_TEMPLATES",
     "LITELLM_LOCAL_BLOG_POSTS",
-    "LITELLM_DISABLE_LATEST_RELEASE_CHECK",
+)
+_PER_FEATURE_FLAGS: Final = (
+    "LITELLM_OFFLINE_MODE",
+    *_LOCAL_CATALOG_FLAGS,
     "LITELLM_LICENSE",
 )
 
@@ -90,14 +97,21 @@ def _json(proxy: Gateway, method: str, path: str, body: dict[str, JsonValue] | N
 
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize(
-    ("offline_mode", "expected_hosts", "reload_status"),
+    ("offline_mode", "opt_in_remote", "expected_hosts", "reload_status", "is_env_forced"),
     [
-        pytest.param(None, _SELF_INITIATED_HOSTS | {f"{_CONTROL_HOST}:443"}, 502, id="unset"),
-        pytest.param("true", frozenset({f"{_CONTROL_HOST}:443"}), 200, id="true"),
+        pytest.param(None, False, _NON_CATALOG_HOSTS | {f"{_CONTROL_HOST}:443"}, 200, True, id="default-local"),
+        pytest.param(None, True, _SELF_INITIATED_HOSTS | {f"{_CONTROL_HOST}:443"}, 502, False, id="remote-opted-in"),
+        pytest.param("true", True, frozenset({f"{_CONTROL_HOST}:443"}), 200, True, id="offline"),
     ],
 )
 def test_offline_mode_stops_every_self_initiated_request(
-    gateway: Gateway, tmp_path: Path, offline_mode: str | None, expected_hosts: frozenset[str], reload_status: int
+    gateway: Gateway,
+    tmp_path: Path,
+    offline_mode: str | None,
+    opt_in_remote: bool,
+    expected_hosts: frozenset[str],
+    reload_status: int,
+    is_env_forced: bool,
 ) -> None:
     with refusing_forward_proxy() as egress:
         environment: Final = {
@@ -107,6 +121,7 @@ def test_offline_mode_stops_every_self_initiated_request(
             "NO_PROXY": "127.0.0.1,localhost",
             "AIOHTTP_TRUST_ENV": "True",
             **_REMOTE_URLS,
+            **({flag: "false" for flag in _LOCAL_CATALOG_FLAGS} if opt_in_remote else {}),
             **({"LITELLM_OFFLINE_MODE": offline_mode} if offline_mode is not None else {}),
         }
         with owned_proxy(
@@ -114,25 +129,12 @@ def test_offline_mode_stops_every_self_initiated_request(
             tmp_path,
             environment,
             config=_write_config(tmp_path),
-            remove_environment=_PER_FEATURE_FLAGS,
+            remove_environment=tuple(k for k in _PER_FEATURE_FLAGS if k not in environment),
             workers=2,
         ) as isolated:
             source: Final = object_value(_json(isolated, "GET", "/model/cost_map/source"))
             reloaded: Final = isolated.request("POST", "/reload/model_cost_map")
             beta_headers: Final = object_value(_json(isolated, "POST", "/reload/anthropic_beta_headers"))
-            release: Final = isolated.request("GET", "/get/latest_release_info")
-            assert (release.status_code, release.json()) == (202 if offline_mode is None else 200, None), release.text
-            if offline_mode is None:
-                settled_release: Final = eventually(
-                    lambda: isolated.request("GET", "/get/latest_release_info"),
-                    lambda response: response.status_code != 202,
-                )
-                assert (settled_release.status_code, settled_release.json()) == (
-                    502,
-                    {"detail": "Latest release info unavailable"},
-                ), settled_release.text
-            else:
-                assert _json(isolated, "GET", "/get/latest_release_info") is None
             presets: Final = object_value(_json(isolated, "GET", "/public/autorouter_presets"))
             templates: Final = _json(isolated, "GET", "/policy/templates")
             blog: Final = object_value(_json(isolated, "GET", "/public/litellm_blog_posts"))
@@ -173,7 +175,7 @@ def test_offline_mode_stops_every_self_initiated_request(
     assert reached == expected_hosts
     assert control.status_code != 200, control.text
     assert source["source"] == "local", source
-    assert source["is_env_forced"] is (offline_mode is not None), source
+    assert source["is_env_forced"] is is_env_forced, source
     assert reloaded.status_code == reload_status, reloaded.text
     assert beta_headers["status"] == "success", beta_headers
     assert sorted(presets) == sorted(object_value(_bundled("proxy/public_endpoints/autorouter_presets.json")))

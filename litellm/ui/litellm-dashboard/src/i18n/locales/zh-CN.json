@@ -9128,7 +9128,6 @@
         "lensSettings": "Lens 设置",
         "costTracking": "成本追踪",
         "uiTheme": "UI 主题",
-        "telemetry": "遥测",
         "customers": "$t(customerPortal.entities.organizations)"
       },
       "homeLink": "LiteLLM 首页"
@@ -9171,7 +9170,6 @@
       "prompts": "管理提示词模板及其版本",
       "skills": "在 Skills Hub 中注册和共享可复用的智能体技能",
       "routerSettings": "配置路由和负载均衡",
-      "telemetry": "选择此代理收集哪些匿名用量遥测数据，并查看最近一次报告",
       "loggingAndAlerts": "配置日志和告警",
       "adminPanel": "访问管理面板与设置"
     },
@@ -9479,13 +9477,6 @@
     "agentControlPlane": {
       "plugin": "插件",
       "configure": "请在设置中配置插件 URL"
-    },
-    "telemetryEnvNotice": {
-      "vetoed": "遥测已被环境变量关闭",
-      "set": "已设置遥测环境变量",
-      "setOnProxy": "此代理上已设置：{{variables}}。",
-      "readOnly": "这些变量会覆盖此页面上的设置；在移除这些变量之前，此页面上的设置为只读。",
-      "editable": "下方的分组仍可在此处更改。"
     },
     "deprecationBanner": {
       "title": "{{featureName}} 已弃用",
@@ -11163,7 +11154,7 @@
         "title": "智能体构建器",
         "saveAgent": "保存智能体",
         "subtitle": "构建满足合规要求的智能体。",
-        "experimentalNotice": "智能体构建器为实验性功能，可能会在不另行通知的情况下更改或移除。欢迎提供反馈，请发送邮件至 <email>product@berri.ai</email>。",
+        "experimentalNotice": "智能体构建器为实验性功能，可能会在不另行通知的情况下更改或移除。",
         "agents": "智能体",
         "addAgent": "添加智能体",
         "newAgent": "新建智能体",
@@ -17310,101 +17301,6 @@
       "notFinal": "未最终确定",
       "pending": "待定",
       "toggleDays": "显示 {{provider}} 的每日明细"
-    }
-  },
-  "telemetry": {
-    "destinationText": {
-      "every": "每 {{seconds}} 秒",
-      "http": "每个工作进程{{every}}以及关闭时，通过 HTTP POST 向 LITELLM_TELEMETRY_ENDPOINT 发送一份 JSON 报告。发送失败会在下一个时间窗口重试",
-      "localTable_one": "每个工作进程{{every}}以及关闭时生成一份报告，存储在此代理的 LiteLLM_TelemetryReport 表中，保留 {{count}} 天。数据不会离开代理。管理员可通过 GET /telemetry/reports 导出",
-      "localTable_other": "每个工作进程{{every}}以及关闭时生成一份报告，存储在此代理的 LiteLLM_TelemetryReport 表中，保留 {{count}} 天。数据不会离开代理。管理员可通过 GET /telemetry/reports 导出",
-      "none": "未选择发送目标，因此不会记录任何数据"
-    },
-    "destination": {
-      "localTable": "本地表（此代理数据库中的 LiteLLM_TelemetryReport）",
-      "http": "HTTP（POST 到 LITELLM_TELEMETRY_ENDPOINT）",
-      "title": "发送目标",
-      "missing": "遥测已开启，但未选择目标位置，因此不会记录任何数据",
-      "setByEnvironment": "由 LITELLM_TELEMETRY_DESTINATION 设置"
-    },
-    "groupList": {
-      "slicesBy": "细分维度：",
-      "counts": "统计内容",
-      "sends": "发送内容",
-      "helpsCatch": "有助于发现："
-    },
-    "switch": {
-      "label": "遥测",
-      "on": "开",
-      "off": "关"
-    },
-    "report": {
-      "sampleTitle": "示例报告",
-      "lastTitle": "此工作进程发送的上一份报告",
-      "sampleDescription": "用虚构流量经过真实过滤器生成，仅包含已开启的分组（遥测关闭时包含所有分组）",
-      "lastDescription": "此工作进程上次发送或存储的确切内容"
-    },
-    "page": {
-      "loading": "正在加载遥测设置…",
-      "loadFailed": "无法加载遥测设置：",
-      "title": "遥测",
-      "description": "选择此代理共享哪些保护隐私的聚合用量数据",
-      "tabs": {
-        "proxy": "代理请求",
-        "ui": "管理 UI"
-      },
-      "uiNote": "仅在“页面导航”开启时发送，发送至此代理的 POST /telemetry/ui_events，并与代理流量计入同一份报告"
-    },
-    "howSent": {
-      "title": "发送方式与时间",
-      "changesApply": "更改将从下一个时间窗口开始生效",
-      "offByDefault": "默认关闭。每个开关只会增加聚合计数，绝不包含提示词、响应、密钥、ID 或请求头的值。设置 LITELLM_TELEMETRY_DISABLED=true 可全部关闭"
-    },
-    "enterpriseDialog": {
-      "premiumTitle": "联系您的企业版代表",
-      "title": "遥测是企业版专属功能",
-      "premiumDescription": "无法在此页面开启遥测。请联系您的 LiteLLM 企业版代表，为此代理开启遥测。",
-      "description": "遥测功能仅在 LiteLLM Enterprise 中提供，而此代理未使用企业版许可证。"
-    },
-    "groups": {
-      "heartbeat": {
-        "title": "心跳检测",
-        "counts": "随机实例 ID、LiteLLM 版本、报告窗口及已启用的分组",
-        "helps": "正在运行哪些版本"
-      },
-      "requestSuccess": {
-        "title": "请求成功",
-        "slices": "端点、LiteLLM 状态、提供商状态、是否流式、是否由 Rust 处理及 LiteLLM 缓存命中情况",
-        "counts": "请求数、提供商请求尝试数、响应头与首字节延迟",
-        "helps": "错误率和延迟退化，以及 Rust 与 Python 的差异"
-      },
-      "tokenInfo": {
-        "title": "Token 信息",
-        "slices": "提供商提示词缓存命中情况",
-        "counts": "输入、输出和缓存读取的 Token 总数",
-        "helps": "提示词缓存或 Token 计数异常"
-      },
-      "requestTaxonomy": {
-        "title": "请求分类",
-        "slices": "提供商及加盐后的部署哈希",
-        "counts": "每次提供商请求尝试及其状态各记录一行",
-        "helps": "提供商故障、重试与回退情况"
-      },
-      "eventDetails": {
-        "title": "事件详情",
-        "counts": "消息块数量和类型、白名单中的请求头名称（不含值）及提供商首 Token 延迟",
-        "helps": "发生故障的请求结构和客户端"
-      },
-      "instanceConfiguration": {
-        "title": "实例配置",
-        "counts": "已设置的白名单配置键名称（不含值）",
-        "helps": "升级后必须继续正常工作的功能"
-      },
-      "pageNavigation": {
-        "title": "页面导航",
-        "counts": "按路由名称统计的管理 UI 页面访问和选项卡切换（不含 ID 或输入文本）",
-        "helps": "各页面和选项卡的使用情况"
-      }
     }
   },
   "promptCacheUsage": {

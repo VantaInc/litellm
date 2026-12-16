@@ -353,6 +353,12 @@ from collections import defaultdict
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import lru_cache, partial
 
+from fastapi.exception_handlers import http_exception_handler
+from starlette.background import BackgroundTask
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Receive, Scope, Send
+from starlette.websockets import WebSocketState
+
 import litellm
 import litellm._redis
 from litellm import Router
@@ -408,10 +414,13 @@ from litellm.exceptions import MissingResponsesMessageRoleError, RejectedRequest
 from litellm.integrations.custom_guardrail import CustomGuardrail, ModifyResponseException
 from litellm.integrations.custom_logger import CustomLogger
 from litellm.integrations.generic_api.generic_api_callback import GenericAPILogger
+from litellm.integrations.lens.config import LensController
+from litellm.integrations.lens.proxy import tracing_endpoints
 from litellm.integrations.lens.proxy.adapter import router as lens_router
 from litellm.integrations.lens.proxy.collection_endpoints import router as lens_collection_router
 from litellm.integrations.lens.proxy.pages import router as lens_pages_router
 from litellm.integrations.lens.proxy.privacy_endpoints import router as lens_privacy_router
+from litellm.integrations.lens.proxy.tracing_runtime import manage_tracing
 from litellm.integrations.otel.runtime import background_job_span, traced_background_job
 from litellm.integrations.SlackAlerting.slack_alerting import SlackAlerting
 from litellm.litellm_core_utils.agentic_loop_settings import (
@@ -442,6 +451,7 @@ from litellm.litellm_core_utils.core_helpers import (
 )
 from litellm.litellm_core_utils.credential_accessor import CredentialAccessor
 from litellm.litellm_core_utils.litellm_logging import Logging as LiteLLMLoggingObj
+from litellm.litellm_core_utils.on_end_byte_stream import OnEndAsyncByteStream
 from litellm.litellm_core_utils.realtime_errors import (
     close_after_upstream_handshake_refusal,
     realtime_error_event,
@@ -950,83 +960,28 @@ from litellm.proxy.mcp_server.byok_credential_cache import byok_credential_cache
 from litellm.proxy.mcp_server.catalog import public_catalog_operation
 from litellm.proxy.mcp_server.stdio_gate import MCP_STDIO_ENABLED_ENV_VAR, is_mcp_stdio_flag_key
 from litellm.proxy.memory.memory_endpoints import router as memory_router
-from litellm.proxy.middleware.billable_request_metrics_middleware import (
-    BillableRequestMetricsMiddleware,
-    BillingRecorder,
-)
-from litellm.proxy.middleware.budget_reservation_release_middleware import (
-    BudgetReservationReleaseMiddleware,
-)
-from litellm.proxy.middleware.litellm_response_headers_middleware import LiteLLMResponseHeadersMiddleware
-from litellm.proxy.middleware.redis_request_batch_middleware import RedisRequestBatchMiddleware
-from litellm.proxy.plugin_routes import (
-    register_plugins_from_config,
-)
-from litellm.proxy.plugin_routes import (
-    router as plugin_router,
-)
-from litellm.proxy.realtime_endpoints.live_delegation import authorize_live_delegation, live_client_frame
-from litellm.proxy.realtime_endpoints.sideband import SESSION_NOT_ADMITTED_CODE
-from litellm.proxy.route_metadata import RouteCategory, include_router, route_category
-from litellm.proxy.spend_tracking.spend_event_producer import (
-    CollectorSettings,
-    SpendEventProducer,
-    build_spend_event_producer,
-)
-from litellm.proxy.telemetry.endpoints import router as telemetry_router
-from litellm.proxy.telemetry.middleware import TelemetryMiddleware
-from litellm.proxy.telemetry.runtime import TelemetryRuntime
-from litellm.proxy.telemetry.settings import describe_errors as describe_telemetry_errors
-from litellm.proxy.telemetry.settings import load_settings as load_telemetry_settings
-from litellm.redis.stores.auth_cache import AuthObject
-from litellm.redis.stores.cache_invalidation import CacheInvalidation, PythonCaches, connect_invalidation
-from litellm.redis.stores.connection import connect
-from litellm.redis.stores.spend_counters import (
-    SPEND_COUNTERS_TARGET,
-    SpendCounterStore,
-    is_rejected,
-    is_unavailable,
-)
-from litellm.router import router_arguments
-from litellm.router_config import build_router_config
-
-try:
-    from litellm.proxy.enterprise_billing.billing_metrics import (
-        build_billing_metrics_recorder as _build_billing_metrics_recorder,
-    )
-    from litellm.proxy.enterprise_billing.billing_metrics import (
-        shutdown_billing_metrics_recorder as _shutdown_billing_metrics_recorder,
-    )
-
-    build_billing_metrics_recorder: Callable[..., BillingRecorder | None] | None = _build_billing_metrics_recorder
-    shutdown_billing_metrics_recorder: Callable[[], None] | None = _shutdown_billing_metrics_recorder
-except ImportError:
-    build_billing_metrics_recorder = None
-    shutdown_billing_metrics_recorder = None
-from fastapi.exception_handlers import http_exception_handler
-from starlette.background import BackgroundTask
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.types import Receive, Scope, Send
-from starlette.websockets import WebSocketState
-
-from litellm.integrations.lens.config import LensController
-from litellm.integrations.lens.proxy import tracing_endpoints
-from litellm.integrations.lens.proxy.tracing_runtime import manage_tracing
-from litellm.litellm_core_utils.on_end_byte_stream import OnEndAsyncByteStream
 from litellm.proxy.middleware.admission_control_middleware import (
     AdmissionControlMiddleware,
     admission_control_state,
     get_admission_control_settings,
 )
+from litellm.proxy.middleware.billable_request_metrics_middleware import (
+    BillableRequestMetricsMiddleware,
+)
+from litellm.proxy.middleware.budget_reservation_release_middleware import (
+    BudgetReservationReleaseMiddleware,
+)
 from litellm.proxy.middleware.gzip_middleware import GZipBufferedResponseMiddleware
 from litellm.proxy.middleware.in_flight_requests_middleware import (
     InFlightRequestsMiddleware,
 )
+from litellm.proxy.middleware.litellm_response_headers_middleware import LiteLLMResponseHeadersMiddleware
 from litellm.proxy.middleware.per_request_root_path_middleware import (
     PerRequestRootPathMiddleware,
     get_server_root_paths,
 )
 from litellm.proxy.middleware.prometheus_auth_middleware import PrometheusAuthMiddleware
+from litellm.proxy.middleware.redis_request_batch_middleware import RedisRequestBatchMiddleware
 from litellm.proxy.middleware.relative_slash_redirect_middleware import RelativeSlashRedirectMiddleware
 from litellm.proxy.middleware.request_body_decompression_middleware import RequestBodyDecompressionMiddleware
 from litellm.proxy.middleware.request_size_limit_middleware import (
@@ -1056,13 +1011,22 @@ from litellm.proxy.pass_through_endpoints.pass_through_endpoints import (
 from litellm.proxy.pass_through_endpoints.pass_through_endpoints import (
     router as pass_through_router,
 )
+from litellm.proxy.plugin_routes import (
+    register_plugins_from_config,
+)
+from litellm.proxy.plugin_routes import (
+    router as plugin_router,
+)
 from litellm.proxy.prometheus_cleanup import mark_dead_workers, mark_worker_exit, remove_created_directories
 from litellm.proxy.public_endpoints import router as public_endpoints_router
 from litellm.proxy.public_endpoints.public_v1 import router as public_v1_router
 from litellm.proxy.rag_endpoints.endpoints import router as rag_router
+from litellm.proxy.realtime_endpoints.live_delegation import authorize_live_delegation, live_client_frame
+from litellm.proxy.realtime_endpoints.sideband import SESSION_NOT_ADMITTED_CODE
 from litellm.proxy.rerank_endpoints.endpoints import router as rerank_router
 from litellm.proxy.response_api_endpoints.endpoints import router as response_router
 from litellm.proxy.route_llm_request import per_request_router_settings, route_request
+from litellm.proxy.route_metadata import RouteCategory, include_router, route_category
 from litellm.proxy.route_priority import hot_routes_first
 from litellm.proxy.search_endpoints.endpoints import router as search_router
 from litellm.proxy.shutdown.graceful_shutdown_manager import GracefulShutdownManager
@@ -1094,15 +1058,17 @@ from litellm.proxy.spend_tracking.spend_counter_batch import (
     record_spend_counter_value,
     spend_counter_batch_scope,
 )
+from litellm.proxy.spend_tracking.spend_event_producer import (
+    CollectorSettings,
+    SpendEventProducer,
+    build_spend_event_producer,
+)
 from litellm.proxy.spend_tracking.spend_logs_ledger_setting import capture_spend_logs_ledger_setting
 from litellm.proxy.spend_tracking.spend_management_endpoints import (
     router as spend_management_router,
 )
 from litellm.proxy.spend_tracking.spend_tracking_utils import get_logging_payload
 from litellm.proxy.types_utils.utils import get_instance_fn
-from litellm.proxy.ui_crud_endpoints.latest_release_endpoints import (
-    router as latest_release_endpoints_router,
-)
 from litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints import (
     router as ui_crud_endpoints_router,
 )
@@ -1147,6 +1113,15 @@ from litellm.proxy.utils import (  # noqa: F401, RUF100  # legacy module exports
     update_spend,
 )
 from litellm.proxy.video_endpoints.endpoints import router as video_router
+from litellm.redis.stores.auth_cache import AuthObject
+from litellm.redis.stores.cache_invalidation import CacheInvalidation, PythonCaches, connect_invalidation
+from litellm.redis.stores.connection import connect
+from litellm.redis.stores.spend_counters import (
+    SPEND_COUNTERS_TARGET,
+    SpendCounterStore,
+    is_rejected,
+    is_unavailable,
+)
 from litellm.repositories.base_repository import SupportsModelDump
 from litellm.repositories.credentials_repository import CredentialsRepository
 from litellm.repositories.prisma_protocols import TableActions
@@ -1156,8 +1131,10 @@ from litellm.router import (
     Deployment,
     LiteLLM_Params,
     ModelGroupInfo,
+    router_arguments,
 )
 from litellm.router_api import ChangeSet, RoutingContext, deployment_id, router_init_args
+from litellm.router_config import build_router_config
 from litellm.router_strategy.tag_based_routing import (
     get_deployments_for_tag,
     get_tag_metadata_variable_name_from_kwargs,
@@ -1577,11 +1554,6 @@ async def proxy_shutdown_event(worker_heartbeat: ProxyWorkerHeartbeat | None = N
 
     if db_writer_client is not None:
         await db_writer_client.close()
-
-    # final flush of billable-request counts: without it, up to one export
-    # interval of enterprise billing data is dropped on every restart
-    if shutdown_billing_metrics_recorder is not None:
-        shutdown_billing_metrics_recorder()
 
     if "litellm.integrations.langfuse.langfuse_sdk" in sys.modules:
         try:
@@ -2266,27 +2238,6 @@ async def _proxy_lifespan(app: FastAPI, resources: AsyncExitStack) -> AsyncGener
         state: Final[ProxyLifespanState] = {"tracing_receiver": receiver, "database": database}
         from litellm.proxy.admin_mcp import admin_mcp_lifespan
 
-        telemetry_settings: Final = load_telemetry_settings()
-        if isinstance(telemetry_settings, ValidationError):
-            verbose_proxy_logger.warning(
-                "telemetry: invalid settings, leaving it off: %s", describe_telemetry_errors(telemetry_settings)
-            )
-        telemetry_start: Final = (
-            None
-            if isinstance(telemetry_settings, ValidationError)
-            else asyncio.create_task(
-                telemetry_runtime.start(
-                    litellm_version=version,
-                    settings=telemetry_settings,
-                    db=lambda: (  # pyright: ignore[reportArgumentType]  # PrismaWrapper forwards raw queries via __getattr__
-                        prisma_client.writer_db if prisma_client is not None else None
-                    ),
-                    register=litellm.logging_callback_manager.add_litellm_callback,
-                )
-            )
-        )
-        if telemetry_start is not None:
-            telemetry_start.add_done_callback(_log_telemetry_start_failure)
         startup_callbacks: Final = tuple(litellm.logging_callback_manager.get_all_callbacks())
         try:
             async with AsyncExitStack() as admin_mcp_stack:
@@ -2317,10 +2268,6 @@ async def _proxy_lifespan(app: FastAPI, resources: AsyncExitStack) -> AsyncGener
             await close_shared_aiohttp_sessions()
 
             await _drain_spend_event_producer_on_shutdown()
-            if telemetry_start is not None:
-                telemetry_start.cancel()
-                await asyncio.gather(telemetry_start, return_exceptions=True)
-            await telemetry_runtime.stop()
 
             # Shutdown event - finish or cancel in-flight scheduled jobs before the shutdown flushes and the DB disconnect
             if scheduler is not None and scheduler_executor is not None:
@@ -3024,43 +2971,7 @@ app.add_middleware(PrometheusAuthMiddleware)
 # proxy_shutdown_event could flush and stop the exporter underneath it.
 app.add_middleware(
     BillableRequestMetricsMiddleware,
-    # Factory, not an instance: the recorder is resolved on the first request so
-    # it sees premium_user and the billing env vars AFTER proxy_startup_event has
-    # loaded the YAML config's environment_variables. Building it here at import
-    # time would permanently capture recorder=None for YAML-configured
-    # deployments. The lambda reads the module globals at call time.
-    recorder_factory=lambda: (
-        build_billing_metrics_recorder(
-            premium=premium_user,
-            # Read from the license check, not the premium_user_data module
-            # global: that global is bound once at import and goes stale when
-            # the license arrives via the YAML config's environment_variables.
-            license_data=_license_check.airgapped_license_data,
-            litellm_version=version,
-        )
-        if build_billing_metrics_recorder is not None
-        else None
-    ),
-    # Unlike the billing recorder this is not license-gated: the admin UI must
-    # report SGR on any deployment. Gated only on a database being configured,
-    # since without one the fold would never be drained. Read at call time, so
-    # it sees prisma_client as of the first request rather than import time.
     sink_factory=lambda: gateway_request_accumulator if prisma_client is not None else None,
-)
-telemetry_runtime: Final = TelemetryRuntime()
-
-
-def _log_telemetry_start_failure(task: asyncio.Task[None]) -> None:
-    error: Final = None if task.cancelled() else task.exception()
-    if error is not None:
-        verbose_proxy_logger.warning("telemetry: failed to start, leaving it off: %s", error)
-
-
-app.add_middleware(
-    TelemetryMiddleware,
-    sink_provider=lambda: telemetry_runtime.sink,
-    spawn=telemetry_runtime.spawn,
-    settle_timeout_s=lambda: telemetry_runtime.settings.settle_timeout_seconds,
 )
 app.add_middleware(BudgetReservationReleaseMiddleware, release=release_unbound_budget_reservation)
 app.add_middleware(RedisRequestBatchMiddleware)
@@ -22764,7 +22675,7 @@ async def get_model_cost_map_source(
     Response fields:
     - source: "local" (bundled backup) or "remote" (fetched from URL)
     - url: the remote URL that was attempted (null when env-forced local)
-    - is_env_forced: true if LITELLM_LOCAL_MODEL_COST_MAP=True forced local usage
+    - is_env_forced: true when local-only mode is active (default unless LITELLM_LOCAL_MODEL_COST_MAP=false)
     - fallback_reason: human-readable reason why remote failed (null on success)
     - loaded_at: when this pod last loaded the map
     - source_revision: git blob id of the loaded file, what git rev-parse <commit>:<path> prints for it
@@ -23232,7 +23143,6 @@ include_router(app, rust_control_plane_router, RouteCategory.DATAPLANE_LOCAL)
 include_router(app, ui_crud_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, moyai_router, RouteCategory.AUTH)
 include_router(app, user_banner_endpoints_router, RouteCategory.MANAGEMENT)
-include_router(app, latest_release_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, wrapped_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, reference_rates_endpoints_router, RouteCategory.MANAGEMENT)
 include_router(app, team_callback_router, RouteCategory.MANAGEMENT)
@@ -23261,7 +23171,6 @@ include_router(app, coordination_redis_settings_router, RouteCategory.MANAGEMENT
 include_router(app, user_agent_analytics_router, RouteCategory.MANAGEMENT)
 include_router(app, gateway_request_router, RouteCategory.MANAGEMENT)
 include_router(app, request_error_router, RouteCategory.MANAGEMENT)
-include_router(app, telemetry_router, RouteCategory.MANAGEMENT)
 include_router(app, enterprise_router, RouteCategory.MANAGEMENT)
 include_router(app, ui_discovery_endpoints_router, RouteCategory.PUBLIC)
 include_router(app, agent_skills_discovery_router, RouteCategory.PUBLIC)

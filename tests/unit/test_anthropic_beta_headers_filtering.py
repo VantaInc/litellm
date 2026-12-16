@@ -702,7 +702,7 @@ def bundled_config(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_requests_without_betas_never_fetch_the_beta_table(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", raising=False)
+    monkeypatch.setenv("LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS", "false")
     monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
     anthropic_beta_headers_manager._BETA_HEADERS_CONFIG = None
     with respx.mock(assert_all_called=False) as router:

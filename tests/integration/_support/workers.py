@@ -137,6 +137,7 @@ def gateway_profile(environment: Mapping[str, str]) -> GatewayProfile:
 def cost_map_environment(upstream: str) -> Mapping[str, str]:
     return MappingProxyType(
         {
+            "LITELLM_LOCAL_MODEL_COST_MAP": "false",
             "LITELLM_MODEL_COST_MAP_URL": f"{upstream}/_cost_map",
             "MODEL_COST_MAP_MIN_MODEL_COUNT": "1",
             "MODEL_COST_MAP_MAX_SHRINK_RATIO": "0",
@@ -179,7 +180,7 @@ def worker_gateway(
     port: Final = urlsplit(upstream).port
     assert port is not None
     key: Final = f"sk-{uuid.uuid4().hex}"
-    removed: Final = ("LITELLM_LOCAL_MODEL_COST_MAP",) if profile.cost_map else ()
+    removed: Final = ()
     with worker_services(directory, replica=profile.replica, inherited=inherited) as services:
         overrides: Final = {
             **services,

@@ -479,19 +479,7 @@ export default function AgentBuilderView({
         </div>
         <div className="flex items-center gap-2 border-t border-warning/20 bg-warning/10 px-4 py-2 text-xs text-warning">
           <FlaskConical className="size-4 shrink-0 text-warning" />
-          <span>
-            <Trans
-              i18nKey="playground.chatUi.agentBuilderView.experimentalNotice"
-              components={{
-                email: (
-                  <a
-                    href="mailto:product@berri.ai"
-                    className="font-medium text-warning underline hover:text-warning/80"
-                  />
-                ),
-              }}
-            />
-          </span>
+          <span>{t("playground.chatUi.agentBuilderView.experimentalNotice")}</span>
         </div>
       </div>
 

@@ -789,52 +789,6 @@ variable "otel_headers_secret_arn" {
   default     = ""
 }
 
-# ---------- Enterprise billing metrics ----------
-#
-# License-gated request metering. The client secret is stored in Secrets Manager.
-
-variable "billing_metrics_endpoint" {
-  description = <<-EOT
-    OTLP/HTTP endpoint for enterprise billing metrics (sets
-    LITELLM_BILLING_METRICS_ENDPOINT). Non-empty enables request metering;
-    empty (default) disables it and adds no billing env to the container.
-    Requires an enterprise license. Example:
-    "https://telemetry.litellm.ai/v1/metrics"
-  EOT
-  type        = string
-  default     = ""
-}
-
-variable "billing_metrics_client_id" {
-  description = <<-EOT
-    Cognito OAuth2 client ID exposed to the gateway and backend as
-    LITELLM_BILLING_METRICS_CLIENT_ID. Required when billing_metrics_endpoint
-    is set.
-  EOT
-  type        = string
-  default     = ""
-}
-
-variable "billing_metrics_client_secret" {
-  description = <<-EOT
-    Cognito OAuth2 client secret stored in Secrets Manager and exposed to
-    the gateway and backend as LITELLM_BILLING_METRICS_CLIENT_SECRET.
-    Required when billing_metrics_endpoint is set.
-  EOT
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
-variable "billing_metrics_token_url" {
-  description = <<-EOT
-    Cognito OAuth2 client-credentials token endpoint exposed to gateway and
-    backend as LITELLM_BILLING_METRICS_TOKEN_URL.
-  EOT
-  type        = string
-  default     = "https://litellm-prod.auth.us-west-1.amazoncognito.com/oauth2/token"
-}
-
 # ---------- Collector sidecar ----------
 #
 # Opt-in offload of spend tracking from the gateway's uvicorn workers to a

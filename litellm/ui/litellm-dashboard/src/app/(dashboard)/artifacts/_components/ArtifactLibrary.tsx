@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Compass, ExternalLink, Info, MoreHorizontal, RefreshCw, Search, Settings2 } from "lucide-react";
+import { ArrowRight, Compass, Info, MoreHorizontal, RefreshCw, Search, Settings2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -56,18 +56,7 @@ export function ArtifactLibrary({
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">{t("artifacts.view.title")}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {settings}
-          <a
-            href="https://github.com/BerriAI/litellm/discussions/58344#discussion-11540951"
-            target="_blank"
-            rel="noreferrer"
-            className={buttonVariants({ variant: "ghost", size: "sm", className: "text-muted-foreground" })}
-          >
-            {t("artifacts.browse.shareFeedback")}
-            <ExternalLink aria-hidden="true" data-icon="inline-end" />
-          </a>
-        </div>
+        <div className="flex flex-wrap items-center gap-2">{settings}</div>
       </div>
       {isAdmin && recommendObjectStorage && (
         <Alert role="note">
