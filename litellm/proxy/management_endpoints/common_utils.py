@@ -147,7 +147,6 @@ def validate_rollover_budget_patch(
 
 def validate_team_model_max_budget(
     model_max_budget: Mapping[str, BudgetConfig] | None,
-    premium_user: bool,
 ) -> None:
     """Reject a team `model_max_budget` the limiter could not enforce (no duration, bad cap, tpm/rpm limits)."""
     if not model_max_budget:

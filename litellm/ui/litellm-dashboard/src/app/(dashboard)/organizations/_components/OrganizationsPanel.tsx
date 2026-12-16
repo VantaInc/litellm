@@ -23,7 +23,6 @@ import { organizationIdFilter, useOrganizationsTableState } from "./useOrganizat
 interface OrganizationsPanelProps {
   userRole: string;
   accessToken: string | null;
-  premiumUser?: boolean;
 }
 
 const ORGANIZATION_DETAIL_STATE = {

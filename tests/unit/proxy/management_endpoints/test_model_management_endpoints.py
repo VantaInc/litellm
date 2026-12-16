@@ -429,13 +429,14 @@ class TestModelManagementAuthChecks:
     async def test_can_user_make_team_model_call_admin_success(self):
         """Test that admin users can make team model calls"""
         result = ModelManagementAuthChecks.can_user_make_team_model_call(
-            team_id="test_team", user_api_key_dict=self.admin_user, premium_user=True
+            team_id="test_team", user_api_key_dict=self.admin_user
         )
         assert result is True
 
     @pytest.mark.asyncio
-    async def test_can_user_make_team_model_call_without_license_enforces_team_scope(self):
+    async def test_can_user_make_team_model_call_without_license_enforces_team_scope(self, monkeypatch):
         """Without an enterprise license, a team admin can manage models for their own team but not another team."""
+        monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
         own_team = LiteLLM_TeamTable(
             team_id="test_team",
             team_alias="test_team",
@@ -452,7 +453,6 @@ class TestModelManagementAuthChecks:
                 team_id="test_team",
                 user_api_key_dict=self.team_admin_user,
                 team_obj=own_team,
-                premium_user=False,
             )
             is True
         )
@@ -462,7 +462,6 @@ class TestModelManagementAuthChecks:
                 team_id="other_team",
                 user_api_key_dict=self.team_admin_user,
                 team_obj=other_team,
-                premium_user=False,
             )
         assert exc_info.value.status_code == 403
 
@@ -479,7 +478,6 @@ class TestModelManagementAuthChecks:
             team_id="test_team",
             user_api_key_dict=self.team_admin_user,
             team_obj=team_obj,
-            premium_user=True,
         )
         assert result is True
 
@@ -497,13 +495,13 @@ class TestModelManagementAuthChecks:
             model_params=model_params,
             user_api_key_dict=self.admin_user,
             prisma_client=prisma_client,
-            premium_user=True,
         )
         assert result is True
 
     @pytest.mark.asyncio
-    async def test_allow_team_model_action_succeeds_without_license(self):
+    async def test_allow_team_model_action_succeeds_without_license(self, monkeypatch):
         """Test team model action succeeds for authorized users without an enterprise license"""
+        monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
         model_params = Deployment(
             model_name="test_model",
             litellm_params=LiteLLM_Params(model="test_model", team_id="test_team"),
@@ -515,7 +513,6 @@ class TestModelManagementAuthChecks:
             model_params=model_params,
             user_api_key_dict=self.admin_user,
             prisma_client=prisma_client,
-            premium_user=False,
         )
         assert result is True
 
@@ -536,7 +533,6 @@ class TestModelManagementAuthChecks:
                 model_params=model_params,
                 user_api_key_dict=self.admin_user,
                 prisma_client=prisma_client,
-                premium_user=True,
             )
         assert "400" in str(exc_info.value)
 

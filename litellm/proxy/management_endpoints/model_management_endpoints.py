@@ -2629,16 +2629,12 @@ async def _update_team_model_in_db(
     The row is written through ``write_row`` before the team's model list is touched, so a
     refused or failed write leaves the team as it was (the create path orders itself the same way).
     """
-    # Validate team_id if present in patch_data
-    from litellm.proxy.proxy_server import premium_user
-
     patch_team_id: Final = patch_data.model_info.team_id if patch_data.model_info else None
     if authorized_destination is None or authorized_destination.team_id != patch_team_id:
         await ModelManagementAuthChecks.allow_team_model_action(
             model_params=patch_data,
             user_api_key_dict=user_api_key_dict,
             prisma_client=prisma_client,
-            premium_user=premium_user,
         )
 
     # Validated before the row write, beside the premium check the create path already runs here.
@@ -3042,7 +3038,6 @@ class ModelManagementAuthChecks:
         team_id: str,
         user_api_key_dict: UserAPIKeyAuth,
         prisma_client: PrismaClient,
-        premium_user: bool,
     ) -> LiteLLM_TeamTable:
         row: Final = await _repo_team_table(prisma_client).find_unique(where={"team_id": team_id})
         if row is None:
@@ -3052,7 +3047,6 @@ class ModelManagementAuthChecks:
             team_id=team_id,
             user_api_key_dict=user_api_key_dict,
             team_obj=team,
-            premium_user=premium_user,
         )
         return team
 
@@ -3061,7 +3055,6 @@ class ModelManagementAuthChecks:
         team_id: str,
         user_api_key_dict: UserAPIKeyAuth,
         team_obj: LiteLLM_TeamTable | None = None,
-        premium_user: bool = False,
     ) -> Literal[True]:
         if user_api_key_dict.user_role and user_api_key_dict.user_role == LitellmUserRoles.PROXY_ADMIN:
             return True
@@ -3130,7 +3123,6 @@ class ModelManagementAuthChecks:
         model_params: Deployment | updateDeployment,
         user_api_key_dict: UserAPIKeyAuth,
         prisma_client: PrismaClient,
-        premium_user: bool,
     ) -> Literal[True]:
         if model_params.model_info is None or model_params.model_info.team_id is None:
             return True
@@ -3138,7 +3130,6 @@ class ModelManagementAuthChecks:
             team_id=model_params.model_info.team_id,
             user_api_key_dict=user_api_key_dict,
             prisma_client=prisma_client,
-            premium_user=premium_user,
         )
         return True
 
@@ -3314,7 +3305,6 @@ class ModelManagementAuthChecks:
                 team_id=model_params.model_info.team_id,
                 user_api_key_dict=user_api_key_dict,
                 team_obj=team_obj,
-                premium_user=premium_user,
             )
             _raise_environment_reference_denied(
                 ModelManagementAuthChecks._non_admin_environment_reference(
@@ -3339,7 +3329,7 @@ class ModelManagementAuthChecks:
                         raise HTTPException(status_code=400, detail="An auto-router model catalog is required.")
                     destination: Final = (
                         await ModelManagementAuthChecks._authorize_team_model_action(
-                            destination_team_id, user_api_key_dict, prisma_client, premium_user
+                            destination_team_id, user_api_key_dict, prisma_client
                         )
                         if destination_team_id is not None and destination_team_id != team_obj.team_id
                         else None

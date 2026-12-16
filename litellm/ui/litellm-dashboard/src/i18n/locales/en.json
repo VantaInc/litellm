@@ -17883,7 +17883,6 @@
       "toasts": {
         "deleted": "Organization deleted successfully"
       },
-      "enterpriseNotice": "This is a LiteLLM Enterprise feature, and requires a valid key to use. Get a trial key <pricing>here</pricing>.",
       "createButton": "+ Create New Organization",
       "listHint": "Click on an organization ID to view its details.",
       "deleteModal": {
@@ -18016,7 +18015,6 @@
         "loadFailed": "Failed to load team information",
         "memberAdded": "Team member added successfully",
         "memberAddFailed": "Failed to add team member",
-        "adminsEnterpriseOnly": "Assigning admins is an enterprise-only feature. Please upgrade your LiteLLM plan to enable this.",
         "memberUpdated": "Team member updated successfully",
         "memberUpdateFailed": "Failed to update team member",
         "memberRemoved": "Team member removed successfully",

@@ -52,6 +52,11 @@ async def test_team_member_update_allows_admin_role_without_license_for_team_adm
     assert response.user_id == "user-1"
     happy_path_upsert.assert_awaited_once()
 
+    regular_member_auth = UserAPIKeyAuth(user_role=LitellmUserRoles.INTERNAL_USER.value, user_id="user-1")
+    with pytest.raises(HTTPException) as member_exc:
+        await team_member_update(data, request, regular_member_auth)
+    assert member_exc.value.status_code == 403
+
     outsider_auth = UserAPIKeyAuth(user_role=LitellmUserRoles.INTERNAL_USER.value, user_id="other-team-admin")
     with pytest.raises(HTTPException) as exc_info:
         await team_member_update(data, request, outsider_auth)

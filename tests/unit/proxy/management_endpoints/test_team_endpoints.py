@@ -18901,14 +18901,7 @@ async def test_new_team_persists_model_max_budget(mock_db_client, mock_admin_aut
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("endpoint_name", ["new", "update"])
-@pytest.mark.parametrize(
-    ("premium_user", "model_budget", "expected_status"),
-    [
-        (False, {"gpt-4o": {"max_budget": 10.0}}, 400),
-        (True, {"gpt-4o": {"max_budget": 10.0}}, 400),
-    ],
-)
-async def test_team_member_model_budget_validation(endpoint_name, premium_user, model_budget, expected_status):
+async def test_team_member_model_budget_validation(endpoint_name):
     from fastapi import Request
 
     from litellm.proxy._types import NewTeamRequest, ProxyException, UpdateTeamRequest
@@ -18919,6 +18912,7 @@ async def test_team_member_model_budget_validation(endpoint_name, premium_user, 
         update_team as update_team_endpoint,
     )
 
+    model_budget: Final = {"gpt-4o": {"max_budget": 10.0}}
     endpoint: Final = new_team if endpoint_name == "new" else update_team_endpoint
     data: Final = (
         NewTeamRequest(team_alias="member-model-validation", team_member_model_max_budget=model_budget)
@@ -18928,7 +18922,7 @@ async def test_team_member_model_budget_validation(endpoint_name, premium_user, 
 
     with (
         patch("litellm.proxy.proxy_server.prisma_client", MagicMock()),
-        patch("litellm.proxy.proxy_server.premium_user", premium_user),
+        patch("litellm.proxy.proxy_server.premium_user", False),
         pytest.raises(ProxyException) as exc_info,
     ):
         await endpoint(
@@ -18937,7 +18931,19 @@ async def test_team_member_model_budget_validation(endpoint_name, premium_user, 
             user_api_key_dict=UserAPIKeyAuth(user_role=LitellmUserRoles.PROXY_ADMIN, user_id="admin"),
         )
 
-    assert exc_info.value.code == str(expected_status)
+    assert exc_info.value.code == "400"
+
+
+def test_team_member_add_validation_allows_admin_role_without_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litellm.proxy._types import Member, TeamMemberAddRequest
+    from litellm.proxy.management_endpoints.team_endpoints import team_call_validation_checks
+
+    monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+    request: Final = TeamMemberAddRequest(
+        team_id="team-1",
+        member=[Member(user_id="new-admin", role="admin")],
+    )
+    assert team_call_validation_checks(prisma_client=MagicMock(), data=request) is None
 
 
 @pytest.mark.asyncio

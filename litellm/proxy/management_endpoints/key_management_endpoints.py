@@ -9570,10 +9570,6 @@ async def _enforce_unique_key_alias(
             )
 
 
-def require_model_max_budget_license(model_max_budget: object) -> None:
-    """Allow model_max_budget without requiring an enterprise license."""
-
-
 def validate_model_max_budget(model_max_budget: dict | None) -> None:
     """
     Validate the model_max_budget is GenericBudgetConfigType.
