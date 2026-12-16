@@ -132,6 +132,7 @@ async fn the_rust_app_reads_the_remote_cost_map_once_a_refresh_installs_it() {
         .await;
     let rust = Rust::start(&registry).await;
     let environment = Environment {
+        litellm_local_model_cost_map: Some("false".to_owned()),
         model_cost_map_min_model_count: Some(0),
         model_cost_map_max_shrink_ratio: Some(0.0),
         ..Environment::default()
@@ -171,7 +172,10 @@ async fn a_refused_remote_cost_map_leaves_the_bundled_one_in_use() {
         .mount(&registry)
         .await;
     let rust = Rust::start(&registry).await;
-    let environment = Environment::default();
+    let environment = Environment {
+        litellm_local_model_cost_map: Some("false".to_owned()),
+        ..Environment::default()
+    };
 
     CostMapRefresh::new(&rust.config, &environment, &rust.state)
         .unwrap()

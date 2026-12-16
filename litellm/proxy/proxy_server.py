@@ -22675,7 +22675,7 @@ async def get_model_cost_map_source(
     Response fields:
     - source: "local" (bundled backup) or "remote" (fetched from URL)
     - url: the remote URL that was attempted (null when env-forced local)
-    - is_env_forced: true if LITELLM_LOCAL_MODEL_COST_MAP=True forced local usage
+    - is_env_forced: true when local-only mode is active (default unless LITELLM_LOCAL_MODEL_COST_MAP=false)
     - fallback_reason: human-readable reason why remote failed (null on success)
     - loaded_at: when this pod last loaded the map
     - source_revision: git blob id of the loaded file, what git rev-parse <commit>:<path> prints for it

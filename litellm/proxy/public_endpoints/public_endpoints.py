@@ -649,10 +649,11 @@ async def get_public_autorouter_presets() -> Mapping[str, AutoRouterPresetRecord
     """
     Return the auto-router preset catalog the dashboard's template picker renders.
 
-    Resolved once per process, like the model cost map: fetched from ``litellm.autorouter_presets_url``
-    (override with ``LITELLM_AUTOROUTER_PRESETS_URL``) on the first request, falling back to the
-    catalog bundled with the package on any failure. Set ``LITELLM_LOCAL_AUTOROUTER_PRESETS=True``
-    to serve the bundled catalog only. A restart picks up a newly published catalog.
+    Resolved once per process, like the model cost map: serves the bundled catalog by default.
+    Set ``LITELLM_LOCAL_AUTOROUTER_PRESETS=false`` to opt into fetching from
+    ``litellm.autorouter_presets_url`` (override with ``LITELLM_AUTOROUTER_PRESETS_URL``) on the
+    first request, falling back to the bundled catalog on any failure. A restart picks up a newly
+    published catalog.
     """
     return await get_autorouter_presets(url=litellm.autorouter_presets_url)
 

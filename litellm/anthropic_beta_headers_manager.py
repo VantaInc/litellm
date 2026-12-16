@@ -14,11 +14,11 @@ Design:
 - This enforces stricter validation than the previous unsupported list approach
 
 Configuration can be loaded from:
-- Remote URL (default): Fetches from GitHub repository
-- Local file: Set LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS=True to use bundled config only
+- Local file (default): Uses bundled config only
+- Remote URL: Set LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS=false to opt into remote fetching
 
 Environment Variables:
-- LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS: Set to "True" to disable remote fetching
+- LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS: Defaults to true; set to "false" to opt into remote fetching
 - LITELLM_ANTHROPIC_BETA_HEADERS_URL: Custom URL for remote config (optional)
 """
 
@@ -142,7 +142,7 @@ def get_beta_headers_config(url: str) -> dict[str, object]:
     """
     Public entry point — returns the beta headers config dict.
 
-    1. If ``LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS`` is set, uses the local backup only.
+    1. By default, uses the bundled local backup (set ``LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS=false`` to opt in to remote).
     2. Otherwise fetches from ``url``, validates integrity, and falls back
        to the local backup on any failure.
 

@@ -660,13 +660,11 @@ async def get_policy_templates(
     """
     Get policy templates for the UI (pre-configured guardrail combinations).
 
-    Fetches from GitHub with automatic fallback to local backup on failure.
-    Set LITELLM_LOCAL_POLICY_TEMPLATES=true to skip GitHub and use local backup only.
+    Uses the bundled local backup by default. Set LITELLM_LOCAL_POLICY_TEMPLATES=false
+    to opt into fetching from GitHub with automatic fallback to local backup on failure.
     """
-    use_local: Final = is_offline_mode() or os.getenv("LITELLM_LOCAL_POLICY_TEMPLATES", "true").strip().lower() not in (
-        "false",
-        "0",
-        "no",
+    use_local: Final = (
+        is_offline_mode() or os.getenv("LITELLM_LOCAL_POLICY_TEMPLATES", "true").strip().lower() != "false"
     )
     if use_local:
         return _load_policy_templates_from_local_backup()
