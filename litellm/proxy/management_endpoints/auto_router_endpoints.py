@@ -292,7 +292,6 @@ async def _authorize_router_dry_run(user_api_key_dict: UserAPIKeyAuth, team_id: 
             team_id=team_id,
             user_api_key_dict=user_api_key_dict,
             team_obj=team,
-            premium_user=premium_user,
         )
         return None
     authorize_member_auto_router_team(
