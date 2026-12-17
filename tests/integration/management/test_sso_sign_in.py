@@ -1,5 +1,6 @@
 import base64
 import contextlib
+import hashlib
 import json
 import uuid
 from collections.abc import Iterator, Mapping
@@ -26,13 +27,22 @@ pytestmark: Final = [pytest.mark.timeout(300), pytest.mark.shares_worker_state]
 CLIENT_ID: Final = "integration-sso-client"
 CLIENT_SECRET: Final = "integration-sso-secret"
 IDP_PROVIDER: Final = "integration-idp"
+_OKTA_OIDC_CONFIG: Final = (
+    Path(__file__).resolve().parents[3] / "litellm/proxy/example_config_yaml/okta_oidc/proxy.yaml"
+)
 
 
-def _idp_reply(request: Request, claims: Mapping[str, Mapping[str, JsonValue]] | None = None) -> Reply:
+def _idp_reply(
+    request: Request, claims: Mapping[str, Mapping[str, JsonValue]] | None = None, *, require_pkce: bool = False
+) -> Reply:
     target: Final = urlparse(request.target)
     query: Final = parse_qs(target.query)
     if target.path == "/authorize":
-        code: Final = f"code-{query['login_hint'][0]}"
+        challenge: Final = query.get("code_challenge", [""])[0]
+        if require_pkce and (not challenge or query.get("code_challenge_method") != ["S256"]):
+            return Reply(status=400, body=b'{"error": "S256 PKCE required"}')
+        subject: Final = query["login_hint"][0]
+        code: Final = f"code-{subject}:{challenge}" if require_pkce else f"code-{subject}"
         location: Final = f"{query['redirect_uri'][0]}?{urlencode({'code': code, 'state': query['state'][0]})}"
         return Reply(status=302, body=b"", headers={"location": location})
     if target.path == "/token":
@@ -42,8 +52,14 @@ def _idp_reply(request: Request, claims: Mapping[str, Mapping[str, JsonValue]] |
             "authorization_code"
         ]:
             return Reply(status=401, body=b'{"error": "invalid_client"}')
-        subject: Final = form["code"][0].removeprefix("code-")
-        return Reply(body=json.dumps({"access_token": f"access-{subject}", "token_type": "Bearer"}).encode())
+        code_subject: Final = form["code"][0].removeprefix("code-")
+        if require_pkce:
+            verifier: Final = form.get("code_verifier", [""])[0]
+            actual: Final = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+            if not verifier or actual != code_subject.partition(":")[2]:
+                return Reply(status=400, body=b'{"error": "invalid_grant"}')
+        identity: Final = code_subject.partition(":")[0] if require_pkce else code_subject
+        return Reply(body=json.dumps({"access_token": f"access-{identity}", "token_type": "Bearer"}).encode())
     if target.path == "/userinfo":
         signed_in: Final = request.headers.get("authorization", "").removeprefix("Bearer access-")
         return Reply(
@@ -78,10 +94,14 @@ def _sso_proxy(
     db_sso_settings: Mapping[str, JsonValue] | None = None,
     *,
     claims: Mapping[str, Mapping[str, JsonValue]] | None = None,
+    config_path: Path | None = None,
+    require_pkce: bool = False,
 ) -> Iterator[OwnedProxy]:
     config: Final = directory / "sso_proxy_config.yaml"
-    config.write_text(
-        yaml.safe_dump(
+    config_text: Final = (
+        config_path.read_text()
+        if config_path is not None
+        else yaml.safe_dump(
             {
                 "model_list": [],
                 "general_settings": {
@@ -93,7 +113,11 @@ def _sso_proxy(
             }
         )
     )
-    with wire_server(partial(_idp_reply, claims=claims)) as idp, gateway_from_environment() as rig:
+    config.write_text(config_text)
+    with (
+        wire_server(partial(_idp_reply, claims=claims, require_pkce=require_pkce)) as idp,
+        gateway_from_environment() as rig,
+    ):
         environment: Final = {
             "GENERIC_CLIENT_ID": CLIENT_ID,
             "GENERIC_CLIENT_SECRET": CLIENT_SECRET,
@@ -130,8 +154,18 @@ def _sso_gateway(
     db_sso_settings: Mapping[str, JsonValue] | None = None,
     *,
     claims: Mapping[str, Mapping[str, JsonValue]] | None = None,
+    config_path: Path | None = None,
+    require_pkce: bool = False,
 ) -> Iterator[Gateway]:
-    with _sso_proxy(directory, litellm_settings, general_settings, db_sso_settings, claims=claims) as owned:
+    with _sso_proxy(
+        directory,
+        litellm_settings,
+        general_settings,
+        db_sso_settings,
+        claims=claims,
+        config_path=config_path,
+        require_pkce=require_pkce,
+    ) as owned:
         yield owned.gateway
 
 
@@ -149,14 +183,18 @@ def _store_sso_settings(gateway: Gateway, settings: Mapping[str, JsonValue]) -> 
     return gateway.request("PATCH", "/update/sso_settings", settings)
 
 
-def _sign_in(gateway: Gateway, subject: str) -> httpx.Response:
+def _authorize(browser: httpx.Client, gateway: Gateway, subject: str) -> str:
     proxy_url: Final = str(gateway.client.base_url).rstrip("/")
+    start: Final = browser.get(f"{proxy_url}/sso/key/generate")
+    assert start.is_redirect, f"{start.status_code} {start.text}"
+    at_idp: Final = browser.get(f"{start.headers['location']}&{urlencode({'login_hint': subject})}")
+    assert at_idp.status_code == 302, f"{at_idp.status_code} {at_idp.text}"
+    return at_idp.headers["location"]
+
+
+def _sign_in(gateway: Gateway, subject: str) -> httpx.Response:
     with httpx.Client(follow_redirects=False, trust_env=False, timeout=30) as browser:
-        start: Final = browser.get(f"{proxy_url}/sso/key/generate")
-        assert start.is_redirect, f"{start.status_code} {start.text}"
-        at_idp: Final = browser.get(f"{start.headers['location']}&{urlencode({'login_hint': subject})}")
-        assert at_idp.status_code == 302, f"{at_idp.status_code} {at_idp.text}"
-        return browser.get(at_idp.headers["location"])
+        return browser.get(_authorize(browser, gateway, subject))
 
 
 def _dashboard_session(gateway: Gateway, subject: str) -> dict[str, JsonValue]:
@@ -173,6 +211,51 @@ def _delete_user(gateway: Gateway, subject: str) -> None:
 
 def _signed_in_user(subject: str) -> list[dict[str, JsonValue]]:
     return read_rows('SELECT user_email, user_role, metadata FROM "LiteLLM_UserTable" WHERE user_id = %s', (subject,))
+
+
+def test_unlicensed_okta_example_binds_the_pkce_callback_to_the_browser_and_issues_a_viewer_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(OWNED_STATE_VARIABLE, OwnedState.PRIVATE.value)
+    monkeypatch.delenv("LITELLM_LICENSE", raising=False)
+    monkeypatch.delenv("GENERIC_CLIENT_STATE", raising=False)
+    monkeypatch.setenv("GENERIC_USER_ID_ATTRIBUTE", "sub")
+    monkeypatch.setenv("GENERIC_CLIENT_USE_PKCE", "true")
+    monkeypatch.setenv("PKCE_STRICT_CACHE_MISS", "true")
+    monkeypatch.setenv("ALLOWED_EMAIL_DOMAINS", "example.com")
+    subject: Final = "okta-stable-subject"
+    claims: Final[Mapping[str, Mapping[str, JsonValue]]] = {
+        subject: {"preferred_username": "mutable-login", "email_verified": True}
+    }
+    with (
+        _sso_gateway(tmp_path, {}, claims=claims, config_path=_OKTA_OIDC_CONFIG, require_pkce=True) as gateway,
+        httpx.Client(trust_env=False, timeout=30) as browser,
+        httpx.Client(trust_env=False, timeout=30) as other_browser,
+    ):
+        callback_url: Final = _authorize(browser, gateway, subject)
+        denied: Final = other_browser.get(callback_url)
+        assert denied.status_code == 400, denied.text
+        assert "browser-bound state cookie" in denied.text
+        assert "token" not in denied.cookies
+
+        callback: Final = browser.get(callback_url)
+        assert callback.status_code == 303, callback.text
+        assert urlparse(callback.headers["location"]).path == "/ui/"
+        session: Final = JSON_OBJECT.validate_python(
+            jwt.decode(callback.cookies["token"], gateway.key, algorithms=["HS256"])
+        )
+        assert session["user_id"] == subject
+        assert session["user_role"] == "internal_user_viewer"
+        key: Final = string_value(session["key"])
+        own: Final = gateway.request("GET", "/user/info", key=key)
+        assert own.status_code == 200, own.text
+        assert object_value(JSON_OBJECT.validate_json(own.content)["user_info"])["user_id"] == subject
+        forbidden: Final = gateway.request("GET", "/user/list", key=key)
+        assert forbidden.status_code == 403, forbidden.text
+        assert _dashboard_session(gateway, subject)["user_id"] == subject
+        assert gateway.rows('SELECT user_id, sso_user_id, user_role FROM "LiteLLM_UserTable"', ()) == [
+            {"user_id": subject, "sso_user_id": subject, "user_role": "internal_user_viewer"}
+        ]
 
 
 @pytest.mark.parametrize(
