@@ -13935,3 +13935,26 @@ async def test_passthrough_team_header_does_not_override_authenticated_team_or_a
 )
 def test_passthrough_team_header_allowlist_and_length_bounds(raw_value: str, expected: str | None) -> None:
     assert MCPRequestHandler.parse_trusted_passthrough_team_id({"x-litellm-team-id": raw_value}) == expected
+
+
+def test_identity_check_allows_oauth2_and_jwt_without_enterprise_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litellm.proxy.mcp_server.auth.user_api_key_auth_mcp import _identity_check
+
+    monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+    auth_settings: Final = MagicMock()
+
+    with patch(
+        "litellm.proxy.mcp_server.auth.user_api_key_auth_mcp.RustAuth.oauth2_introspection_applies",
+        return_value=True,
+    ):
+        assert _identity_check("opaque-token", "/mcp", {"enable_oauth2_auth": True}, auth_settings) == "oauth2"
+
+    with (
+        patch(
+            "litellm.proxy.mcp_server.auth.user_api_key_auth_mcp.RustAuth.oauth2_introspection_applies",
+            return_value=False,
+        ),
+        patch("litellm.proxy.auth.jwt.is_jwt", return_value=True),
+        patch("litellm.proxy.mcp_server.bridge_token_flow.jwt_issuer_may_be_litellm", return_value=True),
+    ):
+        assert _identity_check("a.b.c", "/mcp", {"enable_jwt_auth": True}, auth_settings) == "jwt"

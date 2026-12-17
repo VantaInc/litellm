@@ -2272,17 +2272,23 @@ class TestJWTOAuth2Coexistence:
             assert result.user_id == "machine-client-1"
 
     @pytest.mark.asyncio
-    async def test_oauth2_path_requires_premium_user(self, jwt_proxy):
+    async def test_oauth2_path_works_without_premium_user(self, jwt_proxy):
         """
-        OAuth2 token validation should fail when enterprise premium is disabled.
+        OAuth2 token validation should work without an enterprise license.
         """
-        opaque_token = "some-opaque-m2m-oauth2-token"
-        general_settings = {
+        opaque_token: Final = "some-opaque-m2m-oauth2-token"
+        general_settings: Final = {
             "enable_oauth2_auth": True,
             "enable_jwt_auth": True,
         }
+        mock_oauth2_response: Final = UserAPIKeyAuth(
+            api_key=opaque_token,
+            user_id="machine-client-unlicensed",
+            team_id="team-1",
+            user_role=LitellmUserRoles.INTERNAL_USER,
+        )
 
-        mock_request = MagicMock()
+        mock_request: Final = MagicMock()
         mock_request.url.path = "/v1/chat/completions"
         mock_request.headers = {"authorization": f"Bearer {opaque_token}"}
         mock_request.query_params = {}
@@ -2295,20 +2301,31 @@ class TestJWTOAuth2Coexistence:
             patch(
                 "litellm.proxy.auth.user_api_key_auth.Oauth2Handler.check_oauth2_token",
                 new_callable=AsyncMock,
+                return_value=mock_oauth2_response,
             ) as mock_oauth2,
         ):
             jwt_proxy(LiteLLM_JWTAuth())
 
-            with pytest.raises(ProxyException) as exc_info:
-                await user_api_key_auth(
-                    request=mock_request,
-                    api_key=f"Bearer {opaque_token}",
-                )
+            result: Final = await user_api_key_auth(
+                request=mock_request,
+                api_key=f"Bearer {opaque_token}",
+            )
 
-            assert exc_info.value.type == ProxyErrorTypes.auth_error
-            assert exc_info.value.code == "403"
-            assert "Oauth2 token validation is only available for premium users" in exc_info.value.message
-            mock_oauth2.assert_not_called()
+            mock_oauth2.assert_called_once_with(token=opaque_token)
+            assert result.user_id == "machine-client-unlicensed"
+
+    @pytest.mark.asyncio
+    async def test_oauth2_handler_check_oauth2_token_does_not_require_premium_user(self, monkeypatch):
+        """
+        Oauth2Handler.check_oauth2_token should reach endpoint configuration checks without a license.
+        """
+        from litellm.proxy.auth.oauth2_check import Oauth2Handler
+
+        monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+        monkeypatch.delenv("OAUTH_TOKEN_INFO_ENDPOINT", raising=False)
+
+        with pytest.raises(ValueError, match="OAUTH_TOKEN_INFO_ENDPOINT environment variable is not set"):
+            await Oauth2Handler.check_oauth2_token("opaque-token")
 
     @pytest.mark.asyncio
     async def test_oauth2_disabled_unknown_key_stays_unauthorized(self, jwt_proxy):
@@ -8252,15 +8269,13 @@ async def test_cli_session_token_authenticates_when_jwt_auth_enabled_without_lic
 
 
 @pytest.mark.asyncio
-async def test_real_jwt_still_requires_license_when_jwt_auth_enabled(monkeypatch, jwt_proxy):
-    """Guard for the reorder above: the enterprise gate must still reject an
-    actual JWT when there is no license. Moving the premium check inside the
-    is_jwt branch must not open JWT auth to non-premium deployments."""
+async def test_real_jwt_does_not_require_license_when_jwt_auth_enabled(monkeypatch, jwt_proxy):
+    """Unlicensed deployments must not reject an actual JWT with an enterprise license error."""
     monkeypatch.delenv("EXPERIMENTAL_UI_LOGIN", raising=False)
     monkeypatch.setenv("LITELLM_SALT_KEY", "sk-salt-cli-test")
 
-    jwt_token = _signed_jwt({"sub": "user1"})
-    mock_request = MagicMock()
+    jwt_token: Final = _signed_jwt({"sub": "user1"})
+    mock_request: Final = MagicMock()
     mock_request.url.path = "/v1/messages"
     mock_request.method = "POST"
     mock_request.headers = {"authorization": f"Bearer {jwt_token}"}
@@ -8273,14 +8288,13 @@ async def test_real_jwt_still_requires_license_when_jwt_auth_enabled(monkeypatch
         patch("litellm.proxy.proxy_server.prisma_client", None),
     ):
         jwt_proxy(LiteLLM_JWTAuth())
-        with pytest.raises(Exception, match="JWT Auth is an enterprise only feature\\. You must be a") as exc_info:
-            await user_api_key_auth(
-                request=mock_request,
-                api_key=f"Bearer {jwt_token}",
-            )
+        result: Final = await user_api_key_auth(
+            request=mock_request,
+            api_key=f"Bearer {jwt_token}",
+        )
 
-    message = str(getattr(exc_info.value, "message", exc_info.value))
-    assert "enterprise only feature" in message
+    assert result.jwt_claims is not None
+    assert result.jwt_claims["sub"] == "user1"
 
 
 @pytest.mark.asyncio
@@ -10726,20 +10740,18 @@ async def test_jwt_shaped_key_error_names_enable_jwt_auth_when_disabled():
 
 
 @pytest.mark.asyncio
-async def test_unlicensed_jwt_auth_is_forbidden_not_unauthorized():
+async def test_unlicensed_jwt_auth_proceeds_past_license_check():
     """
-    JWT auth is enterprise-gated. An unlicensed install must answer 403 like
-    every other enterprise gate; a 401 tells the client its credential was
-    wrong and invites a retry loop that can never succeed.
+    JWT auth is enabled without an enterprise license, so an invalid JWT fails
+    credential verification rather than returning a 403 enterprise license refusal.
     """
-    error = await _proxy_exception_for_key(
+    error: Final = await _proxy_exception_for_key(
         "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzdmMtMSJ9.c2lnbmF0dXJl",
         {"enable_jwt_auth": True},
         False,
     )
 
-    assert error.code == "403"
-    assert "enterprise" in error.message.lower()
+    assert "enterprise" not in error.message.lower()
 
 
 class TestLitellmReceivedAtStamping:

@@ -12337,3 +12337,52 @@ async def test_microsoft_sso_readiness_login_and_callback_read_secret_from_secre
             assert fallback_readiness.status_code == 200, fallback_readiness.text
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_debug_sso_login_does_not_require_premium_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.responses import RedirectResponse
+
+    from litellm.proxy.management_endpoints.ui_sso import SSOAuthenticationHandler, debug_sso_login
+
+    mock_request: Final = MagicMock(spec=Request)
+    mock_request.base_url = "http://proxy.example.com/"
+    mock_request.cookies = {}
+    mock_request.query_params = {}
+    redirect_response: Final = RedirectResponse(url="https://idp.example.com/authorize", status_code=302)
+
+    monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+    with (
+        patch.dict(
+            os.environ,
+            {"ENABLE_SSO_DEBUG": "true", "GENERIC_CLIENT_ID": "test_client_id"},
+            clear=False,
+        ),
+        patch.object(
+            SSOAuthenticationHandler,
+            "get_sso_login_redirect",
+            new=AsyncMock(return_value=redirect_response),
+        ) as mock_redirect,
+    ):
+        response: Final = await debug_sso_login(mock_request)
+
+    assert response is redirect_response
+    mock_redirect.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_custom_ui_sso_openid_allows_oss_hook_without_premium_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litellm.proxy.management_endpoints.ui_sso import _custom_ui_sso_openid
+
+    expected_openid: Final = CustomOpenID(id="user-1", email="user@example.com", provider="custom", team_ids=[])
+
+    class _OSSHandler:
+        async def handle_custom_ui_sso_sign_in(self, request: Request) -> CustomOpenID:
+            return expected_openid
+
+    mock_request: Final = MagicMock(spec=Request)
+    monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+    with patch("litellm.proxy.auth.trusted_proxy_utils.require_trusted_proxy_request"):
+        result: Final = await _custom_ui_sso_openid(mock_request, _OSSHandler())
+
+    assert result is expected_openid

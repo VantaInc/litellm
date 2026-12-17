@@ -285,7 +285,7 @@ describe("AdminPanel", () => {
   });
 
   describe("UI Access Control", () => {
-    it("should show premium user message when non-premium user tries to access UI Access Control", async () => {
+    it("should open UI Access Control modal when non-premium user clicks button", async () => {
       const user = userEvent.setup();
       mockUseAuthorized.mockReturnValue({
         premiumUser: false,
@@ -298,7 +298,8 @@ describe("AdminPanel", () => {
       const uiAccessControlButton = screen.getByRole("button", { name: /ui access control/i });
       await user.click(uiAccessControlButton);
       await waitFor(() => {
-        expect(screen.queryByRole("dialog", { name: /ui access control settings/i })).not.toBeInTheDocument();
+        expect(screen.getByRole("dialog", { name: /ui access control settings/i })).toBeInTheDocument();
+        expect(screen.getByText("UI Access Control Form")).toBeInTheDocument();
       });
     });
 

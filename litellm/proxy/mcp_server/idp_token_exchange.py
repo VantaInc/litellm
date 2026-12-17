@@ -80,14 +80,13 @@ def read_token_exchange_prerequisites() -> TokenExchangePrerequisites:
     from litellm.proxy.proxy_server import (  # noqa: PLC0415  # rebound after startup, so read them per call
         general_settings,
         litellm_jwtauth,
-        premium_user,
         prisma_client,
     )
 
     return TokenExchangePrerequisites(
         jwt_auth_enabled=general_settings.get("enable_jwt_auth", False) is True,
         has_database=prisma_client is not None,
-        licensed=premium_user is True,
+        licensed=True,
         maps_jwts_to_virtual_keys=litellm_jwtauth.is_virtual_key_mapping_configured(),
     )
 

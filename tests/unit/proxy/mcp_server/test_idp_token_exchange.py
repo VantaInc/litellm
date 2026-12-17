@@ -151,7 +151,7 @@ MAPPED_ISSUER = JWTIssuerConfig(
         ({"enable_jwt_auth": True}, object(), True, LiteLLM_JWTAuth(), True),
         ({}, object(), True, LiteLLM_JWTAuth(), False),
         ({"enable_jwt_auth": True}, None, True, LiteLLM_JWTAuth(), False),
-        ({"enable_jwt_auth": True}, object(), False, LiteLLM_JWTAuth(), False),
+        ({"enable_jwt_auth": True}, object(), False, LiteLLM_JWTAuth(), True),
         ({"enable_jwt_auth": True}, object(), True, LiteLLM_JWTAuth(virtual_key_claim_field="client_id"), False),
         ({"enable_jwt_auth": True}, object(), True, LiteLLM_JWTAuth(issuers=[MAPPED_ISSUER]), False),
     ],

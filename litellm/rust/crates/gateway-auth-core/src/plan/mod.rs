@@ -17,9 +17,6 @@ pub struct Settings {
     jwt_auth: bool,
     /// [`litellm_jwtauth.custom_validate`](litellm_config::JwtAuthSettings::custom_validate) is set
     jwt_operator_code: bool,
-    /// An enterprise license ([`HostFacts::premium`](crate::HostFacts::premium)), which JWT auth and
-    /// OAuth2 introspection need.
-    premium: bool,
 }
 
 impl Settings {
@@ -38,7 +35,6 @@ impl Settings {
                 .litellm_jwtauth
                 .as_ref()
                 .is_some_and(|jwt| jwt.custom_validate.is_some()),
-            premium,
         }
     }
 }
@@ -86,14 +82,6 @@ impl Plan {
             Self::Key => true,
         }
     }
-
-    fn license(self) -> Option<PremiumRequired> {
-        match self {
-            Self::OAuth2Introspection => Some(PremiumRequired::OAuth2),
-            Self::JwtWithOperatorCode | Self::Jwt => Some(PremiumRequired::Jwt),
-            Self::Public | Self::OAuth2Proxy | Self::PassThroughOpen | Self::Key => None,
-        }
-    }
 }
 
 /// With JWT auth off, a JWT-shaped token is just an opaque token.
@@ -126,10 +114,7 @@ pub fn plan(request: &Request<'_>, settings: &Settings) -> Result<Plan, PremiumR
         .copied()
         .find(|plan| plan.applies(request, settings))
         .unwrap_or(Plan::Key);
-    match plan.license() {
-        Some(feature) if !settings.premium => Err(feature),
-        _ => Ok(plan),
-    }
+    Ok(plan)
 }
 
 #[cfg(test)]
@@ -226,18 +211,26 @@ mod tests {
     }
 
     #[rstest]
-    fn jwt_without_license_is_refused(settings: Settings) {
-        let settings = Settings {
-            premium: false,
-            ..settings
+    #[case::jwt(false, JWT, Ok(Plan::Jwt))]
+    #[case::jwt_with_operator_code(true, JWT, Ok(Plan::JwtWithOperatorCode))]
+    #[case::key(false, KEY, Ok(Plan::Key))]
+    fn jwt_without_license_is_allowed(
+        #[case] custom_validate: bool,
+        #[case] token: &str,
+        #[case] expected: Result<Plan, PremiumRequired>,
+    ) {
+        let general = GeneralSettings {
+            enable_jwt_auth: true,
+            litellm_jwtauth: custom_validate.then(|| JwtAuthSettings {
+                custom_validate: Some("hooks.validate".to_owned()),
+                ..JwtAuthSettings::default()
+            }),
+            ..GeneralSettings::default()
         };
+        let settings = Settings::new(&general, false, true, &route_groups());
         assert_eq!(
-            plan(&request("/chat/completions", &Token::new(JWT)), &settings),
-            Err(PremiumRequired::Jwt)
-        );
-        assert_eq!(
-            plan(&request("/chat/completions", &Token::new(KEY)), &settings),
-            Ok(Plan::Key)
+            plan(&request("/chat/completions", &Token::new(token)), &settings),
+            expected
         );
     }
 
@@ -312,33 +305,31 @@ mod tests {
     }
 
     #[rstest]
-    fn routed_jwt_needs_a_license(settings: Settings) {
-        let settings = Settings {
-            premium: false,
-            introspection: Introspection::new(&GeneralSettings {
-                litellm_jwtauth: Some(JwtAuthSettings {
-                    routing_overrides: Some(Box::new([JwtRoutingOverride {
-                        iss: OneOrMany::One(ISSUER.to_owned()),
-                        client_id: None,
-                        scope: None,
-                        aud: None,
-                        path: RoutingPath::OAuth2,
-                    }])),
-                    ..JwtAuthSettings::default()
-                }),
-                ..GeneralSettings::default()
+    fn routed_jwt_without_license_is_allowed() {
+        let general = GeneralSettings {
+            enable_jwt_auth: true,
+            litellm_jwtauth: Some(JwtAuthSettings {
+                routing_overrides: Some(Box::new([JwtRoutingOverride {
+                    iss: OneOrMany::One(ISSUER.to_owned()),
+                    client_id: None,
+                    scope: None,
+                    aud: None,
+                    path: RoutingPath::OAuth2,
+                }])),
+                ..JwtAuthSettings::default()
             }),
-            ..settings
+            ..GeneralSettings::default()
         };
+        let settings = Settings::new(&general, false, true, &route_groups());
         let token = Token::new(unsigned_jwt(&json!({"iss": ISSUER})));
         let routed = Request {
             is_llm_api_route: true,
             ..request("/chat/completions", &token)
         };
-        assert_eq!(plan(&routed, &settings), Err(PremiumRequired::OAuth2));
+        assert_eq!(plan(&routed, &settings), Ok(Plan::OAuth2Introspection));
         assert_eq!(
             plan(&request("/team/new", &token), &settings),
-            Err(PremiumRequired::Jwt)
+            Ok(Plan::Jwt)
         );
     }
 

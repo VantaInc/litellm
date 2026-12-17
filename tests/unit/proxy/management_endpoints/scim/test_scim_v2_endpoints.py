@@ -7937,3 +7937,8 @@ async def test_get_users_lists_users_for_blank_filters(
     assert [(user["id"], user["userName"]) for user in body["Resources"]] == [("existing-user", "existing@example.com")]
     assert users.find_many.call_args.kwargs["where"] == {}
     assert users.count.call_args.kwargs["where"] == {}
+
+
+def test_scim_router_does_not_require_premium_user_check() -> None:
+    router_dependencies: Final = tuple(dep.dependency for dep in scim_v2_module.scim_router.dependencies)
+    assert premium_user_check not in router_dependencies

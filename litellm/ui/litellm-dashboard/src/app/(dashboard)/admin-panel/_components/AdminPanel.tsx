@@ -178,7 +178,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ proxySettings }) => {
   const handleAddSSOOk = () => {
     setIsAddSSOModalVisible(false);
     form.reset(emptySSOSettingsFormValues);
-    if (accessToken && premiumUser) {
+    if (accessToken) {
       checkSSOConfiguration();
     }
   };
@@ -195,21 +195,21 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ proxySettings }) => {
 
   const handleInstructionsOk = () => {
     setIsInstructionsModalVisible(false);
-    if (accessToken && premiumUser) {
+    if (accessToken) {
       checkSSOConfiguration();
     }
   };
 
   const handleInstructionsCancel = () => {
     setIsInstructionsModalVisible(false);
-    if (accessToken && premiumUser) {
+    if (accessToken) {
       checkSSOConfiguration();
     }
   };
 
   useEffect(() => {
     checkSSOConfiguration();
-  }, [accessToken, premiumUser, checkSSOConfiguration]);
+  }, [accessToken, checkSSOConfiguration]);
 
   const handleUIAccessControlOk = () => {
     setIsUIAccessControlModalVisible(false);
@@ -257,14 +257,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ proxySettings }) => {
                 </Button>
               </div>
               <div>
-                <Button
-                  style={{ width: "150px" }}
-                  onClick={() =>
-                    premiumUser === true
-                      ? setIsUIAccessControlModalVisible(true)
-                      : toast.fromError(t("adminPanel.page.toasts.uiAccessControlPremiumRequired"))
-                  }
-                >
+                <Button style={{ width: "150px" }} onClick={() => setIsUIAccessControlModalVisible(true)}>
                   {t("adminPanel.page.security.uiAccessControl")}
                 </Button>
               </div>

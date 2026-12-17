@@ -304,16 +304,13 @@ def _identity_check(
     from litellm.proxy.mcp_server.bridge_token_flow import (  # noqa: PLC0415  # bridge flow imports this module
         jwt_issuer_may_be_litellm,
     )
-    from litellm.proxy.proxy_server import (  # noqa: PLC0415  # startup owns the active auth configuration
-        premium_user,
-    )
 
     enable_jwt_auth: Final = settings.get("enable_jwt_auth") is True
     if RustAuth.oauth2_introspection_applies(auth_core.request(token, route, None), auth_settings):
-        return "oauth2" if premium_user is True else None
+        return "oauth2"
     if settings.get("enable_oauth2_proxy_auth") is True:
         return "oauth2_proxy"
-    if enable_jwt_auth and premium_user is True and proxy_jwt.is_jwt(token) and jwt_issuer_may_be_litellm(token):
+    if enable_jwt_auth and proxy_jwt.is_jwt(token) and jwt_issuer_may_be_litellm(token):
         return "jwt"
     return None
 

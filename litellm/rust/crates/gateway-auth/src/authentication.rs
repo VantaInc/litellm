@@ -607,7 +607,11 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
     }
 
     #[rstest]
-    #[case::a_jwt_without_an_enterprise_license_is_refused(jwt_auth(true), false, "forbidden")]
+    #[case::a_jwt_without_an_enterprise_license_takes_the_jwt_path(
+        jwt_auth(true),
+        false,
+        "needs_python"
+    )]
     #[case::a_jwt_takes_the_jwt_path_to_the_jwks_this_host_declines(
         jwt_auth(true),
         true,
@@ -668,7 +672,7 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
     #[rstest]
     #[case::a_jwt(jwt_auth(true), true, Some(admin_jwt()), true)]
     #[case::a_jwt_with_jwt_auth_off(jwt_auth(false), true, Some(admin_jwt()), false)]
-    #[case::a_jwt_without_an_enterprise_license(jwt_auth(true), false, Some(admin_jwt()), false)]
+    #[case::a_jwt_without_an_enterprise_license(jwt_auth(true), false, Some(admin_jwt()), true)]
     #[case::a_jwt_on_a_public_route(public_messages_route(), true, Some(admin_jwt()), false)]
     #[case::a_key(jwt_auth(true), true, Some("sk-virtual".to_owned()), false)]
     #[case::no_token(jwt_auth(true), true, None, false)]
