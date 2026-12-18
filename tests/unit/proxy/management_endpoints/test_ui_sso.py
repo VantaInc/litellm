@@ -70,11 +70,11 @@ from tests.unit.proxy.rust_auth_stores import FakeUserStore, RustAuthStores
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("billable_users", "premium", "admitted"),
-    [(4, False, True), (5, False, False), (26, False, False), (26, True, True)],
+    ("billable_users", "premium"),
+    [(4, False), (5, False), (26, False), (26, True)],
 )
-async def test_sso_auto_creation_enforces_free_user_cap_through_new_user(
-    monkeypatch: pytest.MonkeyPatch, billable_users: int, premium: bool, admitted: bool
+async def test_sso_auto_creation_admits_users_past_five_without_license(
+    monkeypatch: pytest.MonkeyPatch, billable_users: int, premium: bool
 ) -> None:
     from litellm.proxy import proxy_server
     from litellm.proxy.utils import PrismaClient
@@ -111,17 +111,9 @@ async def test_sso_auto_creation_enforces_free_user_cap_through_new_user(
         "max_budget": None,
         "budget_duration": None,
     }
-    if admitted:
-        response: Final = await insert_sso_user(CustomOpenID(id=row.user_id, team_ids=[]), values)
-        assert response.user_id == row.user_id
-        assert table.create.await_count + table.upsert.await_count == 1
-    else:
-        with pytest.raises(ProxyException) as error:
-            await insert_sso_user(CustomOpenID(id=row.user_id, team_ids=[]), values)
-        assert str(error.value.code) == "403"
-        assert "SSO for more than 5 users" in error.value.message
-        table.create.assert_not_awaited()
-        table.upsert.assert_not_awaited()
+    response: Final = await insert_sso_user(CustomOpenID(id=row.user_id, team_ids=[]), values)
+    assert response.user_id == row.user_id
+    assert table.create.await_count + table.upsert.await_count == 1
 
 
 def _sso_http_handler(route: Callable[[httpx.Request], httpx.Response] | None = None) -> AsyncHTTPHandler:
@@ -11749,18 +11741,29 @@ async def test_cli_login_with_a_custom_ui_sso_handler_refuses_an_untrusted_peer(
 
 
 @pytest.mark.asyncio
-async def test_cli_login_with_a_custom_ui_sso_handler_stays_an_enterprise_feature():
+async def test_cli_login_with_a_custom_ui_sso_handler_works_without_enterprise_license():
     cli_cache: Final = _cli_flow_cache()
     handler: Final = _HeaderSSOHandler()
+    header_user: Final = user_row("header-user", "header-user@example.com")
 
-    with pytest.raises(HTTPException) as exc:
-        await _cli_sign_in_on_a_proxy_without_sso(
-            cli_cache=cli_cache, cookies={}, custom_ui_sso_handler=handler, premium_user=False
+    with patch(
+        "litellm.proxy.management_endpoints.ui_sso.get_user_info_from_db",
+        AsyncMock(return_value=header_user),
+    ):
+        response: Final = await _cli_sign_in_on_a_proxy_without_sso(
+            cli_cache=cli_cache,
+            cookies={},
+            users=UserTable(header_user),
+            general_settings={"trusted_proxy_ranges": ["127.0.0.1/32"]},
+            custom_ui_sso_handler=handler,
+            premium_user=False,
         )
 
-    assert exc.value.status_code == 403
-    assert handler.calls == 0
-    assert _stored_cli_flow(cli_cache)["sso_complete"] is False
+    assert response.status_code == 200
+    assert handler.calls == 1
+    stored: Final = _stored_cli_flow(cli_cache)
+    assert stored["sso_complete"] is True
+    assert stored["session_data"]["user_id"] == "header-user"
 
 
 @pytest.mark.asyncio

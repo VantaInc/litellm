@@ -12088,11 +12088,12 @@ async def test_lens_oauth2_validates_identity_without_inference_user_field(
     ("route", "enabled", "premium"),
     [("/lens", False, True), ("/lens/traces", True, False), ("/lens-other", True, True)],
 )
-async def test_lens_oauth2_dispatch_preserves_opt_in_premium_and_route_boundary(
-    route: str, enabled: bool, premium: bool
+async def test_lens_oauth2_dispatch_preserves_opt_in_and_route_boundary_without_license(
+    monkeypatch: pytest.MonkeyPatch, route: str, enabled: bool, premium: bool
 ) -> None:
     from starlette.requests import Request
 
+    monkeypatch.delenv("OAUTH_TOKEN_INFO_ENDPOINT", raising=False)
     request: Final = Request({"type": "http", "method": "GET", "path": route, "headers": [], "query_string": b""})
     with (
         patch("litellm.proxy.proxy_server.general_settings", {"enable_oauth2_auth": enabled}),
@@ -12107,8 +12108,8 @@ async def test_lens_oauth2_dispatch_preserves_opt_in_premium_and_route_boundary(
             await user_api_key_auth(request=request, api_key="Bearer fixture-opaque-lens-token")
     assert network.call_count == 0
     if not premium:
-        assert error.value.code == "403"
-        assert "premium" in error.value.message.lower()
+        assert error.value.code == "401"
+        assert "OAUTH_TOKEN_INFO_ENDPOINT" in error.value.message
     else:
         assert error.value.code == "400"
         assert "No connected db" in error.value.message

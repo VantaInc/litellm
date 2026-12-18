@@ -3310,8 +3310,8 @@ class TestMCPDelegateAuthToUpstream:
 
         assert exc_info.value is refusal
 
-    async def test_delegate_oauth2_without_premium_never_calls_the_provider(self) -> None:
-        """OAuth2 introspection is enterprise-only, so without a license the bearer is the upstream's alone."""
+    async def test_delegate_oauth2_without_premium_admits_the_caller(self) -> None:
+        """OAuth2 introspection works without a license, so the bearer admits the caller and is forwarded."""
         introspect: Final = AsyncMock()
         with (
             TestMCPDelegateAuthToUpstream._idp_auth_enabled("oauth2", introspect, premium=False),
@@ -3323,9 +3323,8 @@ class TestMCPDelegateAuthToUpstream:
                 TestMCPDelegateAuthToUpstream._bearer_scope("opaque-idp-token")
             )
 
-        assert auth_result.user_id is None
+        assert auth_result.user_id == "idp-user"
         assert auth_result.mcp_forwards_caller_authorization is True
-        introspect.assert_not_awaited()
 
     async def test_delegate_jwt_from_unconfigured_issuer_is_forwarded_without_jwt_auth(self) -> None:
         """A JWT from an issuer LiteLLM's JWT auth is not configured for never reaches JWT auth."""

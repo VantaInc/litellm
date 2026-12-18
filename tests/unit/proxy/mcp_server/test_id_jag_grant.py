@@ -425,7 +425,7 @@ async def test_the_deployment_gates_refuse_before_any_verification(unmet, descri
         ({"enable_jwt_auth": True}, object(), True, LiteLLM_JWTAuth(), False),
         ({}, object(), True, LiteLLM_JWTAuth(id_jag_requesting_apps=[PUBLIC_APP]), False),
         ({"enable_jwt_auth": True}, None, True, LiteLLM_JWTAuth(id_jag_requesting_apps=[PUBLIC_APP]), False),
-        ({"enable_jwt_auth": True}, object(), False, LiteLLM_JWTAuth(id_jag_requesting_apps=[PUBLIC_APP]), False),
+        ({"enable_jwt_auth": True}, object(), False, LiteLLM_JWTAuth(id_jag_requesting_apps=[PUBLIC_APP]), True),
     ],
 )
 def test_availability_is_read_from_the_running_proxy(
