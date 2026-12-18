@@ -1,7 +1,5 @@
 """
 ✨ SCIM v2 Endpoints for LiteLLM Proxy using Internal User/Team Management
-
-This is an enterprise feature and requires a premium license.
 """
 
 import re
@@ -104,7 +102,7 @@ from litellm.proxy.utils import (  # noqa: F401  # legacy module exports
     PrismaClient,
     _premium_user_check,  # pyright: ignore[reportPrivateUsage,reportUnusedImport]  # backwards-compatible package export
     handle_exception_on_proxy,
-    premium_user_check,
+    premium_user_check,  # pyright: ignore[reportUnusedImport]  # backwards-compatible package export
 )
 from litellm.repositories.chunked_in import find_many_in
 from litellm.repositories.team_repository import TeamRepository
@@ -297,8 +295,7 @@ class GroupMemberExtractionResult(LiteLLMBaseModel):
 
 scim_router: Final = APIRouter(
     prefix="/scim/v2",
-    tags=["✨ SCIM v2 (Enterprise Only)"],
-    dependencies=[Depends(premium_user_check)],
+    tags=["✨ SCIM v2"],
     route_class=ScimRoute,
 )
 placeholder_router: Final = APIRouter()

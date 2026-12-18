@@ -168,7 +168,7 @@ from litellm.repositories.chunked_in import find_many_in
 from litellm.repositories.prisma_protocols import TableActions
 from litellm.repositories.table_repositories import SSOConfigRepository
 from litellm.repositories.team_repository import TeamRepository
-from litellm.repositories.user_repository import UserRepository, free_sso_user_creation
+from litellm.repositories.user_repository import UserRepository
 from litellm.secret_managers.main import async_get_secret_str_with_env_fallback, get_secret_bool, get_secret_str
 from litellm.types.llms.base import LiteLLMBaseModel
 from litellm.types.proxy.management_endpoints.ui_sso import *  # noqa: F403
@@ -1211,10 +1211,6 @@ def _verified_generic_sso_tokens(generic_sso: _GenericSSOClient) -> tuple[str | 
     return generic_sso.access_token, assertion_from_sso_login(generic_sso.id_token, generic_sso.refresh_token)
 
 
-class _SSOUserAdmissionError(ProxyException):
-    pass
-
-
 async def _iap_dashboard_login(request: Request, return_to: str | None) -> RedirectResponse:
     from litellm.proxy.auth.login_utils import encode_ui_session_jwt
     from litellm.proxy.proxy_server import (
@@ -1452,10 +1448,7 @@ def _cli_sso_sign_in_return_path(*, request: Request, key: str, prefill_user_cod
 
 async def _custom_ui_sso_openid(request: Request, handler: object) -> object:
     from litellm.proxy.auth.trusted_proxy_utils import require_trusted_proxy_request
-    from litellm.proxy.proxy_server import premium_user
 
-    if premium_user is not True:
-        raise HTTPException(status_code=403, detail=CommonProxyErrors.not_premium_user.value)
     if not isinstance(handler, _CustomUISSOSignInHandler):
         raise HTTPException(
             status_code=500,
@@ -2306,8 +2299,6 @@ async def get_user_info_from_db(
         )
 
         return user_info
-    except _SSOUserAdmissionError:
-        raise
     except Exception as e:
         if resolved_by_database_only and PrismaDBExceptionHandler.is_database_service_unavailable_error_in_chain(e):
             verbose_proxy_logger.exception("SSO login failed: the database could not resolve the account: %s", e)
@@ -3461,20 +3452,10 @@ async def insert_sso_user(
         metadata={"auth_provider": getattr(result_openid, "provider")} if hasattr(result_openid, "provider") else {},
     )
 
-    from litellm.proxy.proxy_server import premium_user
-
-    with free_sso_user_creation(new_user_request.user_id, enabled=premium_user is not True):
-        try:
-            return await new_user(
-                data=new_user_request,
-                user_api_key_dict=UserAPIKeyAuth(user_role=LitellmUserRoles.PROXY_ADMIN),
-            )
-        except ProxyException as error:
-            if premium_user is True:
-                raise
-            raise _SSOUserAdmissionError(
-                message=error.message, type=error.type, param=error.param, code=error.code
-            ) from error
+    return await new_user(
+        data=new_user_request,
+        user_api_key_dict=UserAPIKeyAuth(user_role=LitellmUserRoles.PROXY_ADMIN),
+    )
 
 
 DefaultTeamJoin: TypeAlias = Callable[
@@ -4218,8 +4199,6 @@ class SSOAuthenticationHandler:
                     prisma_client=prisma_client,
                 )
             return user_info
-        except _SSOUserAdmissionError:
-            raise
         except Exception as e:
             if (
                 user_info is None
@@ -5653,21 +5632,11 @@ async def debug_sso_login(request: Request):
     """
     _raise_if_sso_debug_disabled()
 
-    from litellm.proxy.proxy_server import premium_user, saml_sso_cache
+    from litellm.proxy.proxy_server import saml_sso_cache
 
     microsoft_client_id: Final = os.getenv("MICROSOFT_CLIENT_ID", None)
     google_client_id: Final = os.getenv("GOOGLE_CLIENT_ID", None)
     generic_client_id: Final = os.getenv("GENERIC_CLIENT_ID", None)
-
-    ####### Check if user is a Enterprise / Premium User #######
-    if microsoft_client_id is not None or google_client_id is not None or generic_client_id is not None:
-        if premium_user is not True:
-            raise ProxyException(
-                message="You must be a LiteLLM Enterprise user to use SSO. If you have a license please set `LITELLM_LICENSE` in your env. If you want to obtain a license meet with us here: https://enterprise.litellm.ai/demo You are seeing this error message because You set one of `MICROSOFT_CLIENT_ID`, `GOOGLE_CLIENT_ID`, or `GENERIC_CLIENT_ID` in your env. Please unset this",
-                type=ProxyErrorTypes.auth_error,
-                param="premium_user",
-                code=status.HTTP_403_FORBIDDEN,
-            )
 
     # get url from request
     redirect_url: Final = SSOAuthenticationHandler.get_redirect_url_for_sso(

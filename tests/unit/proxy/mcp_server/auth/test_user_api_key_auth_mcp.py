@@ -3310,8 +3310,8 @@ class TestMCPDelegateAuthToUpstream:
 
         assert exc_info.value is refusal
 
-    async def test_delegate_oauth2_without_premium_never_calls_the_provider(self) -> None:
-        """OAuth2 introspection is enterprise-only, so without a license the bearer is the upstream's alone."""
+    async def test_delegate_oauth2_without_premium_admits_the_caller(self) -> None:
+        """OAuth2 introspection works without a license, so the bearer admits the caller and is forwarded."""
         introspect: Final = AsyncMock()
         with (
             TestMCPDelegateAuthToUpstream._idp_auth_enabled("oauth2", introspect, premium=False),
@@ -3323,9 +3323,8 @@ class TestMCPDelegateAuthToUpstream:
                 TestMCPDelegateAuthToUpstream._bearer_scope("opaque-idp-token")
             )
 
-        assert auth_result.user_id is None
+        assert auth_result.user_id == "idp-user"
         assert auth_result.mcp_forwards_caller_authorization is True
-        introspect.assert_not_awaited()
 
     async def test_delegate_jwt_from_unconfigured_issuer_is_forwarded_without_jwt_auth(self) -> None:
         """A JWT from an issuer LiteLLM's JWT auth is not configured for never reaches JWT auth."""
@@ -13936,3 +13935,26 @@ async def test_passthrough_team_header_does_not_override_authenticated_team_or_a
 )
 def test_passthrough_team_header_allowlist_and_length_bounds(raw_value: str, expected: str | None) -> None:
     assert MCPRequestHandler.parse_trusted_passthrough_team_id({"x-litellm-team-id": raw_value}) == expected
+
+
+def test_identity_check_allows_oauth2_and_jwt_without_enterprise_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litellm.proxy.mcp_server.auth.user_api_key_auth_mcp import _identity_check
+
+    monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+    auth_settings: Final = MagicMock()
+
+    with patch(
+        "litellm.proxy.mcp_server.auth.user_api_key_auth_mcp.RustAuth.oauth2_introspection_applies",
+        return_value=True,
+    ):
+        assert _identity_check("opaque-token", "/mcp", {"enable_oauth2_auth": True}, auth_settings) == "oauth2"
+
+    with (
+        patch(
+            "litellm.proxy.mcp_server.auth.user_api_key_auth_mcp.RustAuth.oauth2_introspection_applies",
+            return_value=False,
+        ),
+        patch("litellm.proxy.auth.jwt.is_jwt", return_value=True),
+        patch("litellm.proxy.mcp_server.bridge_token_flow.jwt_issuer_may_be_litellm", return_value=True),
+    ):
+        assert _identity_check("a.b.c", "/mcp", {"enable_jwt_auth": True}, auth_settings) == "jwt"

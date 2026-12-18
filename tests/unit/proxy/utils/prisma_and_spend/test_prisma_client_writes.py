@@ -77,18 +77,18 @@ class _SSOAdmissionTransaction(AbstractAsyncContextManager["_SSOAdmissionTransac
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("existing_count", "scope_id", "user_id", "enabled", "child_task", "refused"),
+    ("existing_count", "scope_id", "user_id", "enabled", "child_task"),
     [
-        (4, "new-user", "new-user", True, False, False),
-        (5, "new-user", "new-user", True, False, True),
-        (6, "user-0", "user-0", True, False, False),
-        (5, "sso-user", "new-user", True, False, False),
-        (5, "new-user", "new-user", True, True, False),
-        (5, None, "new-user", True, False, True),
-        (5, None, "new-user", False, False, False),
+        (4, "new-user", "new-user", True, False),
+        (5, "new-user", "new-user", True, False),
+        (6, "user-0", "user-0", True, False),
+        (5, "sso-user", "new-user", True, False),
+        (5, "new-user", "new-user", True, True),
+        (5, None, "new-user", True, False),
+        (5, None, "new-user", False, False),
     ],
 )
-async def test_user_insert_enforces_free_sso_admission_only_for_its_owner(
+async def test_user_insert_allows_unlicensed_sso_users_past_five(
     prisma_client: PrismaClient,
     monkeypatch: pytest.MonkeyPatch,
     existing_count: int,
@@ -96,7 +96,6 @@ async def test_user_insert_enforces_free_sso_admission_only_for_its_owner(
     user_id: str,
     enabled: bool,
     child_task: bool,
-    refused: bool,
 ) -> None:
     users: Final = _SSOAdmissionUsers(existing_count)
     prisma_client.db.litellm_usertable = users
@@ -105,12 +104,7 @@ async def test_user_insert_enforces_free_sso_admission_only_for_its_owner(
     original: Final = users.rows.get(user_id)
 
     async def attempt() -> None:
-        if refused:
-            with pytest.raises(HTTPException) as error:
-                await prisma_client.insert_data(data={"user_id": user_id}, table_name="user")
-            assert error.value.status_code == 403
-            assert user_id not in users.rows
-        elif child_task:
+        if child_task:
             result: Final = await asyncio.create_task(
                 prisma_client.insert_data(data={"user_id": user_id}, table_name="user")
             )
@@ -123,7 +117,7 @@ async def test_user_insert_enforces_free_sso_admission_only_for_its_owner(
         for _ in range(2):
             await attempt()
 
-    assert len(users.rows) == existing_count + int(not refused and original is None)
+    assert len(users.rows) == existing_count + int(original is None)
     if original is not None:
         assert users.rows[user_id] is original
 
