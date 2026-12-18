@@ -19,6 +19,9 @@ class RequestComplexityRouterConfig(ComplexityRouterConfig):
     classifier_plugin: None = Field(  # pyright: ignore[reportIncompatibleVariableOverride]  # narrowing to None is the point: runtime objects are not settable over HTTP
         default=None, description="Not settable over HTTP; the classifier plugin is a runtime object"
     )
+    classifier_plugins: None = Field(  # pyright: ignore[reportIncompatibleVariableOverride]  # runtime objects are not settable over HTTP
+        default=None, description="Not settable over HTTP; classifier plugins are runtime objects"
+    )
 
 
 class AutoRouterRoutingTestRequest(LiteLLMBaseModel):
