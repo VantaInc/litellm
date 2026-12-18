@@ -21,6 +21,7 @@ beforeEach(() => {
       if (path === "/models") return Response.json({ data: [] });
       if (path === "/sso/get/ui_settings") return Response.json({ SSO_ENABLED: true });
       if (path === "/v2/team/list") return Response.json({ teams: [], total: 0, total_pages: 0 });
+      if (path === "/organization/list") return Response.json([]);
       return unexpectedRequest(path);
     }),
   );

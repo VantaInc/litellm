@@ -59,11 +59,10 @@ import OrganizationsPanel from "./OrganizationsPanel";
 const onUrlUpdate = vi.fn<(event: UrlUpdateEvent) => void>();
 
 interface RenderPanelOptions {
-  premiumUser?: boolean;
   searchParams?: string;
 }
 
-const renderPanel = ({ premiumUser = true, searchParams = "" }: RenderPanelOptions = {}) => {
+const renderPanel = ({ searchParams = "" }: RenderPanelOptions = {}) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -75,7 +74,7 @@ const renderPanel = ({ premiumUser = true, searchParams = "" }: RenderPanelOptio
   const tree = (currentSearchParams: string) => (
     <NuqsTestingAdapter searchParams={currentSearchParams} onUrlUpdate={handleUrlUpdate} hasMemory>
       <QueryClientProvider client={queryClient}>
-        <OrganizationsPanel userRole="Admin" accessToken={null} premiumUser={premiumUser} />
+        <OrganizationsPanel userRole="Admin" accessToken={null} />
       </QueryClientProvider>
     </NuqsTestingAdapter>
   );
@@ -102,12 +101,12 @@ beforeEach(() => {
 });
 
 describe("OrganizationsPanel", () => {
-  it.each(["", "?org=org-from-url"])("keeps the heading while gating non-premium users at %s", (searchParams) => {
-    renderPanel({ premiumUser: false, searchParams });
+  it.each(["", "?org=org-from-url"])("renders organizations for admins without a license at %s", (searchParams) => {
+    renderPanel({ searchParams });
 
     expect(screen.getByRole("heading", { level: 1, name: "Organizations" })).toBeVisible();
-    expect(screen.getByText(/LiteLLM Enterprise feature/i)).toBeInTheDocument();
-    expect(screen.queryByText("+ Create New Organization")).not.toBeInTheDocument();
+    expect(screen.queryByText(/LiteLLM Enterprise feature/i)).not.toBeInTheDocument();
+    expect(screen.getByText("+ Create New Organization")).toBeInTheDocument();
   });
 
   it("shows the create button for a premium admin", () => {

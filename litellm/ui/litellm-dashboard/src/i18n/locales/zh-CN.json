@@ -17445,7 +17445,6 @@
       "toasts": {
         "deleted": "组织删除成功"
       },
-      "enterpriseNotice": "这是 LiteLLM 企业版功能，需要有效的密钥才能使用。<pricing>点击此处</pricing>获取试用密钥。",
       "createButton": "+ 创建新组织",
       "listHint": "点击组织 ID 可查看其详情。",
       "deleteModal": {
@@ -17578,7 +17577,6 @@
         "loadFailed": "加载团队信息失败，请重试",
         "memberAdded": "团队成员已添加",
         "memberAddFailed": "添加团队成员失败，请重试",
-        "adminsEnterpriseOnly": "分配管理员为企业版专属功能，请升级您的 LiteLLM 套餐以启用此功能。",
         "memberUpdated": "团队成员已更新",
         "memberUpdateFailed": "更新团队成员失败，请重试",
         "memberRemoved": "团队成员已移除",
