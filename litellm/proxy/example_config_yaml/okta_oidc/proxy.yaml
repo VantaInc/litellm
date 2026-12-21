@@ -1,0 +1,10 @@
+model_list: []
+
+general_settings:
+  database_url: os.environ/DATABASE_URL
+  master_key: os.environ/LITELLM_MASTER_KEY
+  disable_env_credential_login: true
+
+litellm_settings:
+  default_internal_user_params:
+    user_role: internal_user_viewer

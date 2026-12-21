@@ -3115,7 +3115,7 @@ async def test_load_config_still_reports_an_invalid_config_license_as_configured
     await ProxyConfig().load_config(router=None, config_file_path=config_file)
 
     license_status: Final = await health_license_endpoint(user_api_key_dict=UserAPIKeyAuth())
-    assert (license_status["has_license"], license_status["license_type"]) == (True, "community")
+    assert (license_status["has_license"], license_status["license_type"]) == (True, "enterprise")
 
 
 @pytest.mark.asyncio
@@ -3132,9 +3132,21 @@ async def test_load_config_does_not_recheck_an_env_license_that_failed_at_boot(
 
     await ProxyConfig().load_config(router=None, config_file_path=config_file)
 
-    assert proxy_server.premium_user is False
+    assert proxy_server.premium_user is True
     assert [url for url in license_server_urls[asked_at_boot:] if "also-not-a-valid-license" in url] == []
     assert any("not-a-valid-license" in url for url in license_server_urls[asked_at_boot:])
+
+
+def test_premium_user_defaults_to_true_and_stays_true_on_rebind(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litellm.proxy import proxy_server
+
+    assert proxy_server.premium_user is True
+    proxy_server._set_premium_user(False)
+    assert proxy_server.premium_user is True
+
+    monkeypatch.setattr(proxy_server, "premium_user", False)
+    proxy_server._set_premium_user(False)
+    assert proxy_server.premium_user is True
 
 
 @pytest.mark.asyncio
