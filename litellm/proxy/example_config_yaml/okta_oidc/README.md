@@ -1,6 +1,6 @@
 # Okta OIDC for the LiteLLM dashboard
 
-This example configures LiteLLM's native dashboard OIDC flow with authorization code and S256 PKCE. The example is for a dedicated gateway with one Okta org and one worker. New accounts default to `internal_user_viewer` when Okta supplies no LiteLLM role. Without an Enterprise license, LiteLLM admits a new SSO user only while there are fewer than five billable user records in the database. Existing accounts, including the emergency administrator, can consume that allowance. [LiteLLM OIDC guide](https://docs.litellm.ai/docs/proxy/admin_ui_sso)
+This example configures LiteLLM's native dashboard OIDC flow with authorization code and S256 PKCE. The example is for a dedicated gateway with one Okta org and one worker. New accounts default to `internal_user_viewer` when Okta supplies no LiteLLM role. Unlicensed deployments admit new SSO users without a five-user cap, and JWT/OAuth2 API authentication, MCP JWT/OAuth2 authentication, MCP IdP token exchange (RFC 7523), `/sso/debug/login`, the OSS custom UI SSO hook, and native SCIM v2 (`/scim/v2`) all work without an enterprise license. [LiteLLM OIDC guide](https://docs.litellm.ai/docs/proxy/admin_ui_sso)
 
 ## Configure the Okta application
 
@@ -43,13 +43,13 @@ The integration test uses a local OIDC provider double. It verifies the callback
 
 ```sh
 python -m pytest tests/integration/management/test_sso_sign_in.py \
-  -k 'unlicensed_okta_example or free_sso_admission or rejects_a_private_domain'
+  -k 'unlicensed_okta_example or unlicensed_sso_admission or rejects_a_private_domain'
 ```
 
 ## Add SCIM provisioning
 
-Okta's LiteLLM catalog app provides sign-in and just-in-time account creation. For lifecycle provisioning, confirm your tenant exposes provisioning for a custom OIDC app created in the Integration Wizard, or use a separate private SCIM connector. With Enterprise, configure the native `/scim/v2` endpoint and a dedicated SCIM bearer token. For an unlicensed deployment, a separate SCIM 2.0 adapter can translate provisioning operations to LiteLLM's user, team, and key management APIs. Estimate two to four engineering weeks for user lifecycle and four to six weeks total with group push and tenant acceptance. [Okta provisioning setup](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_scim.htm) · [LiteLLM SCIM guide](https://docs.litellm.ai/docs/tutorials/scim_litellm)
+Okta's LiteLLM catalog app provides sign-in and just-in-time account creation. For lifecycle provisioning, confirm your tenant exposes provisioning for a custom OIDC app created in the Integration Wizard, or use a separate private SCIM connector. Configure the native `/scim/v2` endpoint and a dedicated SCIM bearer token, which is enabled without an enterprise license. [Okta provisioning setup](https://help.okta.com/en-us/content/topics/apps/apps_app_integration_wizard_scim.htm) · [LiteLLM SCIM guide](https://docs.litellm.ai/docs/tutorials/scim_litellm)
 
 Start with filtered user lookup, pagination, idempotent creation, profile updates, and deactivation and reactivation via `active`. Capture actual Okta OIDC and SCIM payloads to map the stable OIDC issuer and subject and the SCIM directory identifier to one LiteLLM user. The native SCIM handler can write `externalId` to `sso_user_id` on update, so verify the mapping before enabling profile updates. Test SCIM-first and sign-in-first, duplicate delivery, and email changes. Group push can follow once user lifecycle is reliable. [Okta SCIM 2.0](https://developer.okta.com/docs/api/openapi/okta-scim/guides/scim-20) · [LiteLLM SCIM handler](../../management_endpoints/scim/scim_v2.py)
 
-Okta unassignment blocks fresh sign-ins. The offboarding test must also prove that an already-open dashboard session and personal virtual keys lose access across replicas, that service accounts keep access, and that reactivation preserves independent key blocks. SCIM-managed active users still count toward the free SSO admission cap. [LiteLLM Okta behavior](https://docs.litellm.ai/docs/proxy/okta_oin)
+Okta unassignment blocks fresh sign-ins. The offboarding test must also prove that an already-open dashboard session and personal virtual keys lose access across replicas, that service accounts keep access, and that reactivation preserves independent key blocks. [LiteLLM Okta behavior](https://docs.litellm.ai/docs/proxy/okta_oin)

@@ -352,7 +352,7 @@ def test_generic_sso_preserves_the_email_owner_when_the_directory_identity_canno
         ]
 
 
-def test_free_sso_admission_preserves_existing_users_and_serializes_the_last_seat(
+def test_unlicensed_sso_admission_allows_more_than_five_users(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(OWNED_STATE_VARIABLE, OwnedState.PRIVATE.value)
@@ -362,29 +362,22 @@ def test_free_sso_admission_preserves_existing_users_and_serializes_the_last_sea
             signed_in: Final = _sign_in(gateway, f"free-sso-{index}")
             assert signed_in.status_code == 303, signed_in.text
 
-        contenders: Final = tuple(f"free-sso-contender-{index}" for index in range(8))
+        contenders: Final = tuple(f"free-sso-contender-{index}" for index in range(4))
         with ThreadPoolExecutor(max_workers=len(contenders)) as pool:
             responses: Final = tuple(pool.map(partial(_sign_in, gateway), contenders))
 
-        assert sorted(response.status_code for response in responses) == [303, 403, 403, 403, 403, 403, 403, 403]
-        assert gateway.rows('SELECT COUNT(*) AS count FROM "LiteLLM_UserTable"', ()) == [{"count": 5}]
-        for subject, response in zip(contenders, responses):
-            if response.status_code == 403:
-                assert "requires a LiteLLM Enterprise license" in response.text
-                assert not response.cookies
-                assert gateway.rows('SELECT user_id FROM "LiteLLM_UserTable" WHERE user_id = %s', (subject,)) == []
+        assert [response.status_code for response in responses] == [303, 303, 303, 303]
+        assert gateway.rows('SELECT COUNT(*) AS count FROM "LiteLLM_UserTable"', ()) == [{"count": 8}]
+        for subject in contenders:
+            assert gateway.rows('SELECT user_id FROM "LiteLLM_UserTable" WHERE user_id = %s', (subject,)) == [
+                {"user_id": subject}
+            ]
 
         existing: Final = _sign_in(gateway, "free-sso-0")
         assert existing.status_code == 303, existing.text
-
-        admin_created: Final = gateway.request(
-            "POST", "/user/new", {"user_id": "api-created-user", "auto_create_key": False}
-        )
-        assert admin_created.status_code == 200, admin_created.text
-        above_capacity: Final = _sign_in(gateway, "free-sso-0")
-        refused: Final = _sign_in(gateway, "free-sso-extra")
-        assert (above_capacity.status_code, refused.status_code) == (303, 403)
-        assert gateway.rows('SELECT COUNT(*) AS count FROM "LiteLLM_UserTable"', ()) == [{"count": 6}]
+        extra: Final = _sign_in(gateway, "free-sso-extra")
+        assert extra.status_code == 303, extra.text
+        assert gateway.rows('SELECT COUNT(*) AS count FROM "LiteLLM_UserTable"', ()) == [{"count": 9}]
 
 
 @pytest.mark.parametrize(
