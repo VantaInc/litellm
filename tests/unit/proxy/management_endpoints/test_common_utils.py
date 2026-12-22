@@ -223,6 +223,28 @@ class TestUpdateMetadataFieldsEmptyCollections:
         ), "secret_manager_settings should be popped from top-level"
         assert updated_kv["metadata"]["secret_manager_settings"] == {}
 
+    def test_non_empty_secret_manager_settings_is_rejected_without_enterprise_license(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Non-empty team secret_manager_settings must remain license-gated so org admins cannot override proxy secret credentials."""
+        monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+        updated_kv = {
+            "team_id": "test-team",
+            "secret_manager_settings": {"aws_role_name": "arn:aws:iam::123456789012:role/override"},
+        }
+        with pytest.raises(HTTPException) as exc:
+            update_metadata_fields(updated_kv=updated_kv)
+        assert exc.value.status_code == 403
+
+        team = LiteLLM_TeamTable(team_id="test-team", metadata={})
+        with pytest.raises(HTTPException) as set_exc:
+            set_object_metadata_field(
+                object_data=team,
+                field_name="secret_manager_settings",
+                value={"vault_path_prefix": "other-team"},
+            )
+        assert set_exc.value.status_code == 403
+
     @patch("litellm.proxy.management_endpoints.common_utils.premium_user_check")
     def test_none_value_does_not_trigger_premium_check(self, mock_premium_check):
         """None values for premium fields should be silently ignored."""

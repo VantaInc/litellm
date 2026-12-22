@@ -61,19 +61,6 @@ class AWSKeyManagementService_V2:
         if "AWS_REGION_NAME" not in os.environ:
             raise ValueError("Missing required environment variable - AWS_REGION_NAME")
 
-        ## CHECK IF LICENSE IN ENV ## - premium feature
-        is_litellm_license_in_env: bool = False
-
-        if (
-            os.getenv("LITELLM_LICENSE", None) is not None
-            or os.getenv("LITELLM_SECRET_AWS_KMS_LITELLM_LICENSE", None) is not None
-        ):
-            is_litellm_license_in_env = True
-        if is_litellm_license_in_env is False:
-            raise ValueError(
-                "AWSKeyManagementService V2 is an Enterprise Feature. Please add a valid LITELLM_LICENSE to your environment."
-            )
-
     def load_aws_kms(self, use_aws_kms: bool | None):
         if use_aws_kms is None or use_aws_kms is False:
             return
