@@ -90,7 +90,6 @@ from litellm.proxy.management_endpoints.key_management_endpoints import (  # noq
     raise_on_key_config_model_list_change,
     raise_on_lens_switch_change,
     raise_on_logging_credential_change,
-    require_model_max_budget_license,
     resolve_key_allowed_ips,
     validated_customer_key_metadata,
 )
@@ -1590,7 +1589,6 @@ def _update_internal_user_params(
                     _USER_MODEL_BUDGET_ADAPTER.validate_python({} if v is None else v)
                 except ValidationError as exc:
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
-                require_model_max_budget_license(v)
                 non_default_values[k] = {} if v is None else v
         elif (
             v is not None

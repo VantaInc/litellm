@@ -2638,7 +2638,7 @@ def test_update_internal_user_params_preserves_model_budget_presence_and_neighbo
 
 
 @pytest.mark.parametrize("cleared_budget", [{}, None], ids=["empty-map", "null"])
-def test_user_update_without_a_license_refuses_model_budget_but_still_clears_it(
+def test_user_update_without_a_license_accepts_and_clears_model_budget(
     monkeypatch: pytest.MonkeyPatch, cleared_budget: dict[str, object] | None
 ) -> None:
     monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
@@ -2646,11 +2646,10 @@ def test_user_update_without_a_license_refuses_model_budget_but_still_clears_it(
         user_id="user-spruce", model_max_budget={"model-spruce": {"budget_limit": 5, "time_period": "1d"}}
     )
 
-    with pytest.raises(HTTPException) as exc:
-        _update_internal_user_params(data_json=request.model_dump(exclude_unset=True), data=request)
+    updated: Final = _update_internal_user_params(data_json=request.model_dump(exclude_unset=True), data=request)
+    assert updated["user_id"] == "user-spruce"
+    assert updated["model_max_budget"] == {"model-spruce": {"budget_limit": 5, "time_period": "1d"}}
 
-    assert exc.value.status_code == 400
-    assert "enterprise license" in str(exc.value.detail)
     clearing: Final = UpdateUserRequest(user_id="user-spruce", model_max_budget=cleared_budget)
     assert _update_internal_user_params(data_json=clearing.model_dump(exclude_unset=True), data=clearing) == {
         "user_id": "user-spruce",
@@ -3228,7 +3227,7 @@ async def test_bulk_user_update_that_expires_inside_the_transaction_changes_no_u
 
 
 @pytest.mark.asyncio
-async def test_bulk_user_update_without_a_license_refuses_model_budget(
+async def test_bulk_user_update_without_a_license_accepts_model_budget(
     mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from litellm.proxy._types import LiteLLM_UserTable
@@ -3246,19 +3245,17 @@ async def test_bulk_user_update_without_a_license_refuses_model_budget(
         "litellm.proxy.proxy_server.prisma_client", prisma_client
     )  # test-quality-ok: substitute the database dependency
 
-    with pytest.raises(HTTPException) as exc:
-        await bulk_user_update(
-            data=BulkUpdateUserRequest(
-                all_users=True,
-                user_updates={"model_max_budget": {"model-spruce": {"budget_limit": 5, "time_period": "1d"}}},
-            ),
-            user_api_key_dict=UserAPIKeyAuth(user_id="admin-spruce", user_role=LitellmUserRoles.PROXY_ADMIN),
-            litellm_changed_by=None,
-        )
+    response: Final = await bulk_user_update(
+        data=BulkUpdateUserRequest(
+            all_users=True,
+            user_updates={"model_max_budget": {"model-spruce": {"budget_limit": 5, "time_period": "1d"}}},
+        ),
+        user_api_key_dict=UserAPIKeyAuth(user_id="admin-spruce", user_role=LitellmUserRoles.PROXY_ADMIN),
+        litellm_changed_by=None,
+    )
 
-    assert exc.value.status_code == 400
-    assert "enterprise license" in str(exc.value.detail)
-    prisma_client.db.litellm_usertable.update_many.assert_not_called()
+    assert response.successful_updates
+    prisma_client.db.litellm_usertable.update_many.assert_awaited_once()
 
 
 @pytest.mark.asyncio

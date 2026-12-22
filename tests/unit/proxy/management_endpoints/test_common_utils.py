@@ -1578,7 +1578,7 @@ def test_validate_team_model_max_budget_rejects_unenforceable_entries(model_max_
     from litellm.proxy.management_endpoints.common_utils import validate_team_model_max_budget
 
     with pytest.raises(HTTPException) as exc:
-        validate_team_model_max_budget(model_max_budget=model_max_budget, premium_user=True)
+        validate_team_model_max_budget(model_max_budget=model_max_budget)
     assert exc.value.status_code == 400
     assert error in exc.value.detail["error"]
 
@@ -1592,22 +1592,30 @@ def test_validate_team_model_max_budget_accepts_a_zero_cap_and_prefixed_models()
                 "gpt-4o": BudgetConfig(max_budget=0.0, budget_duration="1d"),
                 "openai/gpt-4o-mini": BudgetConfig(max_budget=2.5, budget_duration="30d"),
             },
-            premium_user=True,
         )
         is None
     )
 
 
-def test_validate_team_model_max_budget_is_license_gated_only_when_set() -> None:
+def test_validate_team_model_max_budget_works_without_enterprise_license(monkeypatch: pytest.MonkeyPatch) -> None:
     from litellm.proxy.management_endpoints.common_utils import validate_team_model_max_budget
 
-    validate_team_model_max_budget(model_max_budget=None, premium_user=False)
-    validate_team_model_max_budget(model_max_budget={}, premium_user=False)
-    with pytest.raises(HTTPException) as exc:
+    monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+    assert validate_team_model_max_budget(model_max_budget=None) is None
+    assert validate_team_model_max_budget(model_max_budget={}) is None
+    assert (
         validate_team_model_max_budget(
-            model_max_budget={"gpt-4o": BudgetConfig(max_budget=1.0, budget_duration="1d")}, premium_user=False
+            model_max_budget={"gpt-4o": BudgetConfig(max_budget=1.0, budget_duration="1d")},
         )
-    assert exc.value.status_code == 403
+        is None
+    )
+
+
+def test_validate_model_max_budget_allows_entries_without_enterprise_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litellm.proxy.management_endpoints.key_management_endpoints import validate_model_max_budget
+
+    monkeypatch.setattr("litellm.proxy.proxy_server.premium_user", False)
+    assert validate_model_max_budget({"gpt-4o": {"budget_limit": 5.0, "time_period": "1d"}}) is None
 
 
 @pytest.mark.parametrize(

@@ -21,36 +21,46 @@ from litellm.proxy.management_endpoints.team_endpoints import (
 
 
 @pytest.mark.asyncio
-async def test_ateam_member_update_admin_requires_premium(monkeypatch):
-    # Arrange: patch prisma_client and premium_user
-    monkeypatch.setattr(proxy_server, "prisma_client", object())
+async def test_team_member_update_allows_admin_role_without_license_for_team_admin_and_denies_other_users(
+    happy_path_upsert, monkeypatch
+):
+    """Without an enterprise license, a team admin can promote a member to admin in their own team,
+    while a non-admin member or an admin of another team is denied with 403."""
+    team_row = LiteLLM_TeamTable(
+        team_id="team-1234",
+        members_with_roles=[
+            Member(user_id="team-admin-1", role="admin"),
+            Member(user_id="user-1", role="user"),
+        ],
+        metadata={},
+    )
+    proxy_server.prisma_client.db.litellm_teamtable.find_unique = AsyncMock(return_value=team_row)
     monkeypatch.setattr(proxy_server, "premium_user", False)
 
-    # Create a request body that tries to set role=admin
     data = TeamMemberUpdateRequest(
         team_id="team-1234",
         user_id="user-1",
         user_email=None,
         role="admin",
-        max_budget_in_team=None,
+        max_budget_in_team=25.0,
     )
-    scope = {"type": "http", "method": "POST", "path": "/team/member_update"}
-    request = Request(scope)
+    request = Request({"type": "http", "method": "POST", "path": "/team/member_update"})
+    team_admin_auth = UserAPIKeyAuth(user_role=LitellmUserRoles.INTERNAL_USER.value, user_id="team-admin-1")
 
-    # We don't need a full auth object since premium check happens before auth is used
-    auth = object()
+    response = await team_member_update(data, request, team_admin_auth)
 
-    # Act & Assert: expect HTTPException 400 with the exact premium feature message
+    assert response.user_id == "user-1"
+    happy_path_upsert.assert_awaited_once()
+
+    regular_member_auth = UserAPIKeyAuth(user_role=LitellmUserRoles.INTERNAL_USER.value, user_id="user-1")
+    with pytest.raises(HTTPException) as member_exc:
+        await team_member_update(data, request, regular_member_auth)
+    assert member_exc.value.status_code == 403
+
+    outsider_auth = UserAPIKeyAuth(user_role=LitellmUserRoles.INTERNAL_USER.value, user_id="other-team-admin")
     with pytest.raises(HTTPException) as exc_info:
-        await team_member_update(data, request, auth)
-
-    assert exc_info.value.status_code == 400
-    expected_msg = (
-        "Assigning team admins is a premium feature. You must be a LiteLLM Enterprise user to use this feature. "
-        "If you have a license please set `LITELLM_LICENSE` in your env. Get a 7 day trial key here: https://www.litellm.ai/#trial. "
-        "Pricing: https://www.litellm.ai/#pricing"
-    )
-    assert exc_info.value.detail == expected_msg
+        await team_member_update(data, request, outsider_auth)
+    assert exc_info.value.status_code == 403
 
 
 @pytest.fixture

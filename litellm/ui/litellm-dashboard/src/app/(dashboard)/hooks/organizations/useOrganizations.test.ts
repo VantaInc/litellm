@@ -197,7 +197,8 @@ describe("useOrganizations", () => {
     expect(organizationListCall).not.toHaveBeenCalled();
   });
 
-  it("does not call the organization API when the session is not premium", async () => {
+  it("calls the organization API when the session is not premium", async () => {
+    vi.mocked(organizationListCall).mockResolvedValue(mockOrganizations);
     mockUseAuthorized.mockReturnValue({
       accessToken: "test-access-token",
       userId: "test-user-id",
@@ -211,10 +212,11 @@ describe("useOrganizations", () => {
 
     const { result } = renderHook(() => useOrganizations(), { wrapper });
 
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.data).toBeUndefined();
-    expect(result.current.isFetched).toBe(false);
-    expect(organizationListCall).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(organizationListCall).toHaveBeenCalledWith("test-access-token", null, null);
+    expect(result.current.data).toEqual(mockOrganizations);
   });
 
   it("should not execute query when userId is missing", async () => {
@@ -376,7 +378,8 @@ describe("useOrganization", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it("does not call the organization info API when the session is not premium", () => {
+  it("calls the organization info API when the session is not premium", async () => {
+    vi.mocked(organizationInfoCall).mockResolvedValue(mockOrganizations[0]);
     mockUseAuthorized.mockReturnValue({
       accessToken: "test-access-token",
       userId: "test-user-id",
@@ -390,10 +393,11 @@ describe("useOrganization", () => {
 
     const { result } = renderHook(() => useOrganization("org-1"), { wrapper });
 
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.data).toBeUndefined();
-    expect(result.current.isFetched).toBe(false);
-    expect(organizationInfoCall).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(organizationInfoCall).toHaveBeenCalledWith("test-access-token", "org-1");
+    expect(result.current.data).toEqual(mockOrganizations[0]);
   });
 
   it("falls through to the detail API call when no cached list contains the organization", async () => {

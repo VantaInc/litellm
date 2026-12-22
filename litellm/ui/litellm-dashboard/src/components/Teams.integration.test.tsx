@@ -24,7 +24,7 @@ const responseFor = (url: string): object | object[] => {
   if (url.includes("/v1/mcp/access_groups")) return { access_groups: [] };
   if (url.includes("/guardrails/list")) return { guardrails: [] };
   if (url.includes("/policies/list")) return { policies: [] };
-  if (url.includes("/organization/list")) return { organizations: [] };
+  if (url.includes("/organization/list")) return [];
   if (url.includes("/team/new")) return { team_id: "new-team-1" };
   if (url.includes("/lens/service")) return { configured: true };
   if (url.includes("/default")) return { values: {} };
