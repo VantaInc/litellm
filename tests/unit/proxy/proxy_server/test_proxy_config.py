@@ -939,6 +939,36 @@ def test_resolve_complexity_router_plugins_leaves_live_classifier_instance_alone
     assert config["classifier_plugin"] is instance
 
 
+@pytest.mark.parametrize(
+    ("paths", "message"),
+    [
+        (["classifiers.first", "classifiers.first"], "requires at least two distinct plugin paths"),
+        (["classifiers.first", "classifiers.second"], "does not implement the ClassifierPlugin interface"),
+    ],
+    ids=["duplicate-path", "synchronous-classifier"],
+)
+def test_resolve_classifier_plugin_list_rejects_invalid_entries_at_startup(
+    tmp_path: Path, paths: list[str], message: str
+) -> None:
+    (tmp_path / "classifiers.py").write_text(
+        "class AsyncClassifier:\n"
+        "    async def classify(self, context):\n"
+        "        return 'SIMPLE'\n"
+        "class SyncClassifier:\n"
+        "    def classify(self, context):\n"
+        "        return 'SIMPLE'\n"
+        "first = AsyncClassifier()\n"
+        "second = SyncClassifier()\n"
+    )
+    config: Final = {"classifier_type": "custom", "classifier_plugins": paths}
+    with pytest.raises(ValueError, match=message):
+        resolve_complexity_router_plugins(
+            model_name="smart-router",
+            complexity_router_config=config,
+            config_file_path=str(tmp_path / "config.yaml"),
+        )
+
+
 # ---------------------------------------------------------------------------
 # resolve_routing_plugins
 # ---------------------------------------------------------------------------
